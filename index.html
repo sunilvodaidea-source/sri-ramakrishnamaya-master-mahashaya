@@ -11,27 +11,32 @@ body{margin:0;font-family:Arial,sans-serif;background:#f7f4ec;color:#1f2328}
 .brand{font-weight:700;font-size:16px}
 .topbar button{background:#e0a82e;color:#1f1406;border:0;padding:7px 14px;border-radius:20px;font-weight:700;cursor:pointer}
 .topbar button.unlocked{background:#1b8a4b;color:#fff}
-.wrap{max-width:980px;margin:18px auto;padding:0 12px}
-.hero{background:#fff;border:1px solid #e3d7b8;border-radius:14px;padding:16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.wrap{max-width:920px;margin:18px auto;padding:0 12px}
+.hero{background:#fff;border:1px solid #e3d7b8;border-radius:14px;padding:16px;margin-bottom:16px}
 .hero h1{margin:0;font-size:24px;color:#5a2d0c}
 .hero p{margin:4px 0 0;font-size:13.5px;color:#665c4e}
-.mega-cfg{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:8px}
+.mega-cfg{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:10px}
 .mega-cfg input{flex:1;min-width:240px;padding:9px 12px;border:1px solid #cbb688;border-radius:8px;font-size:13.5px}
 .mega-cfg button{padding:9px 14px;border:0;border-radius:8px;background:#5a2d0c;color:#fff;font-weight:700;cursor:pointer}
 .admin-block{display:none;background:#fff8e6;border:1.5px solid #e0a82e;border-radius:14px;padding:14px;margin-bottom:18px}
 body.editing .admin-block{display:block}
+body.locked .admin-block,body.locked .admin-actions{display:none !important}
 .admin-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .admin-row button{padding:9px 14px;border:0;border-radius:8px;background:#1a4fc0;color:#fff;font-weight:700;cursor:pointer}
 .admin-row button.warn{background:#b45309}
 .post{background:#fff;border:1px solid #e2d8c3;border-radius:14px;overflow:hidden;margin-bottom:18px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
 .post-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#fcf7ea;border-bottom:1px solid #efe4ca}
 .post-date{font-weight:700;color:#5a2d0c;font-size:14px}
-.post-photo img{width:100%;max-height:420px;object-fit:cover;display:block}
+.post-photo{padding:12px 16px 0;text-align:center;background:#fff}
+.post-photo img{max-width:100%;max-height:320px;width:auto;height:auto;object-fit:contain;border-radius:10px;display:inline-block;border:1px solid #eadec4}
 .post-photo:empty{display:none}
-.post-text{padding:16px;font-size:17px;line-height:1.9;outline:none;min-height:90px}
+.post-text{padding:16px;font-size:17px;line-height:1.9;outline:none;min-height:80px}
 .post-text[contenteditable="true"]{border:1px dashed #b45309;margin:10px 16px;border-radius:8px}
 .audio-box{padding:10px 16px;border-top:1px solid #f0e8d5;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fdfbf5}
 .audio-box button{padding:7px 12px;border-radius:18px;border:1px solid #d5c39a;background:#fff;color:#4a260a;font-weight:700;cursor:pointer}
+.audio-status{font-size:13px;color:#5a2d0c;font-weight:600}
+.audio-player{width:100%;margin-top:6px;display:none}
+.audio-player.active{display:block}
 .admin-actions{display:none;padding:10px 16px;gap:8px;flex-wrap:wrap;border-top:1px solid #eee;background:#fafafa}
 body.editing .admin-actions{display:flex}
 .admin-actions button{padding:8px 12px;border:0;border-radius:8px;font-weight:700;cursor:pointer;background:#e8eefc;color:#1a4fc0}
@@ -44,7 +49,7 @@ body.editing .admin-actions{display:flex}
 <body class="locked">
 <div class="topbar">
   <div class="brand">🪔 ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ</div>
-  <button id="adminBtn" onclick="toggleAdmin()">🔑 Admin</button>
+  <button id="adminBtn" type="button" onclick="toggleAdmin()">🔑 Admin</button>
 </div>
 
 <div class="wrap">
@@ -55,18 +60,18 @@ body.editing .admin-actions{display:flex}
     </div>
     <div class="mega-cfg">
       <input id="megaSourceUrl" placeholder="MEGA posts.json ಅಥವಾ folder URL (ಉದಾ: https://mega.nz/folder/...)">
-      <button onclick="saveMegaSource()">Load MEGA</button>
+      <button type="button" onclick="saveMegaSource()">Load MEGA</button>
     </div>
     <div class="meta-note">
       ಗಮನಿಸಿ: ನಿಮ್ಮ FM ಲಿಂಕ್ (<code>https://mega.nz/fm/kMhi3arI</code>) ಖಾಸಗಿ ಫೈಲ್ ಮ್ಯಾನೇಜರ್ ಆಗಿದೆ; ಬ್ರೌಸರ್‌ನಿಂದ ನೇರ ಲೋಡ್ ಮಾಡಲು ಸಾರ್ವಜನಿಕ <code>posts.json</code> ಅಥವಾ <code>/file/</code> ಲಿಂಕ್‌ಗಳನ್ನು ಬಳಸಿ.
     </div>
   </div>
 
-  <div class="admin-block">
+  <div class="admin-block" id="adminBlock">
     <div class="admin-row">
-      <button onclick="addDailyPost()">➕ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್</button>
-      <button class="warn" onclick="exportManifest()">📤 Export JSON (MEGA Backup)</button>
-      <button class="warn" onclick="document.getElementById('importFile').click()">📥 Import JSON</button>
+      <button type="button" onclick="addDailyPost()">➕ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್</button>
+      <button type="button" class="warn" onclick="exportManifest()">📤 Export JSON (MEGA Backup)</button>
+      <button type="button" class="warn" onclick="document.getElementById('importFile').click()">📥 Import JSON</button>
       <input type="file" id="importFile" accept="application/json" hidden onchange="importManifest(this)">
     </div>
   </div>
@@ -81,7 +86,6 @@ const STORAGE_KEY = "rk_master_posts_v1";
 const MEGA_SRC_KEY = "rk_master_mega_src_v1";
 const DEFAULT_FM_NOTE_LINK = "https://mega.nz/fm/kMhi3arI";
 
-// ಗರಿಷ್ಠ Compression ಸೆಟ್ಟಿಂಗ್‌ಗಳು
 const MAX_PHOTO_DIM = 720;
 const PHOTO_QUALITY = 0.58;
 const MAX_CACHE_DATA_URL_CHARS = 350000;
@@ -89,6 +93,7 @@ const MAX_CACHE_DATA_URL_CHARS = 350000;
 let isEditing = false;
 let posts = [];
 let currentAudio = null;
+let currentObjectUrl = null;
 
 function todayStr() {
   return new Date().toLocaleDateString("kn-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -109,11 +114,11 @@ function toggleAdmin() {
 }
 
 function setAdmin(on) {
-  isEditing = on;
-  document.body.className = on ? "editing" : "locked";
+  isEditing = Boolean(on);
+  document.body.className = isEditing ? "editing" : "locked";
   const btn = document.getElementById("adminBtn");
-  btn.textContent = on ? "🔓 Admin" : "🔑 Admin";
-  btn.className = on ? "unlocked" : "";
+  btn.textContent = isEditing ? "🔓 Admin" : "🔑 Admin";
+  btn.className = isEditing ? "unlocked" : "";
   renderPosts();
 }
 
@@ -121,7 +126,7 @@ function saveLocal() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
   } catch (e) {
-    console.warn("localStorage quota exceeded, trimming cache:", e);
+    console.warn("localStorage quota exceeded:", e);
   }
 }
 
@@ -186,7 +191,6 @@ function compressBlobToDataUrl(blob, maxDim = MAX_PHOTO_DIM, quality = PHOTO_QUA
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, w, h);
 
-        // WebP ಬೆಂಬಲವಿದ್ದರೆ ಇನ್ನೂ ಕಡಿಮೆ ಗಾತ್ರ, ಇಲ್ಲದಿದ್ದರೆ JPEG
         let dataUrl = canvas.toDataURL("image/webp", quality);
         if (!dataUrl.startsWith("data:image/webp")) {
           dataUrl = canvas.toDataURL("image/jpeg", quality);
@@ -216,23 +220,19 @@ async function resolveMegaMedia(url, imgEl) {
     imgEl.src = url;
     return;
   }
-
   const cacheKey = getPhotoCacheKey(url);
   const cached = localStorage.getItem(cacheKey);
   if (cached) {
     imgEl.src = cached;
     return;
   }
-
   if (!window.mega?.File?.fromURL) return;
   try {
     const file = window.mega.File.fromURL(url);
     await new Promise((res, rej) => file.loadAttributes(e => e ? rej(e) : res()));
     const buf = await new Promise((res, rej) => file.downloadBuffer((e, d) => e ? rej(e) : res(d)));
-    const blob = new Blob([buf]);
-    const compressedUrl = await compressBlobToDataUrl(blob);
+    const compressedUrl = await compressBlobToDataUrl(new Blob([buf]));
     imgEl.src = compressedUrl;
-
     if (compressedUrl.length <= MAX_CACHE_DATA_URL_CHARS) {
       try { localStorage.setItem(cacheKey, compressedUrl); } catch (_) {}
     }
@@ -243,9 +243,8 @@ async function resolveMegaMedia(url, imgEl) {
 
 function addDailyPost() {
   if (!isEditing) return toggleAdmin();
-  const id = "day-" + Date.now();
   posts.unshift({
-    id,
+    id: "day-" + Date.now(),
     date: "📅 " + todayStr(),
     text: "ಶಾರದಾ ಮಾತೆ ಜಯಂತಿ — ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ ಬರಹ...",
     photoMegaUrl: "",
@@ -300,39 +299,69 @@ function savePostText(idx, el) {
   saveLocal();
 }
 
+function setAudioStatus(idx, msg) {
+  const el = document.getElementById("audioStatus-" + idx);
+  if (el) el.textContent = msg;
+}
+
 async function playAudio(idx) {
   stopAudio();
-  const p = posts[idx];
+  const p = posts[idx] || {};
+  const player = document.getElementById("audioPlayer-" + idx);
+
   if (p.audioMegaUrl && /mega\.nz\/file\//i.test(p.audioMegaUrl) && window.mega?.File?.fromURL) {
     try {
+      setAudioStatus(idx, "⏳ MEGA ಆಡಿಯೋ ಲೋಡ್ ಆಗುತ್ತಿದೆ...");
       const file = window.mega.File.fromURL(p.audioMegaUrl);
       await new Promise((res, rej) => file.loadAttributes(e => e ? rej(e) : res()));
       const buf = await new Promise((res, rej) => file.downloadBuffer((e, d) => e ? rej(e) : res(d)));
-      const url = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
-      currentAudio = new Audio(url);
-      currentAudio.onended = () => URL.revokeObjectURL(url);
-      currentAudio.play();
-      return;
+      currentObjectUrl = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
+      if (player) {
+        player.src = currentObjectUrl;
+        player.classList.add("active");
+        currentAudio = player;
+        await player.play();
+        setAudioStatus(idx, "🎵 MEGA ಆಡಿಯೋ ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
+        return;
+      }
     } catch (e) {
-      console.error("MEGA audio failed, falling back to TTS:", e);
+      console.error("MEGA audio failed:", e);
+      setAudioStatus(idx, "⚠️ MEGA ಆಡಿಯೋ ವಿಫಲ, TTS ಪ್ರಯತ್ನಿಸಲಾಗುತ್ತಿದೆ...");
     }
   }
+
   if ("speechSynthesis" in window) {
-    const u = new SpeechSynthesisUtterance(p.text || "");
-    u.lang = "kn-IN";
+    const text = (p.text || "").trim();
+    if (!text) return setAudioStatus(idx, "ಓದಲು ಬರಹವಿಲ್ಲ.");
+    const voices = window.speechSynthesis.getVoices();
+    const knVoice = voices.find(v => /kn/i.test(v.lang));
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = knVoice ? knVoice.lang : "kn-IN";
+    if (knVoice) u.voice = knVoice;
     u.rate = 0.92;
+    u.onstart = () => setAudioStatus(idx, knVoice ? "🔊 ಕನ್ನಡ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ" : "🔊 TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ (Default voice)");
+    u.onend = () => setAudioStatus(idx, "✅ ಪೂರ್ಣಗೊಂಡಿದೆ");
+    u.onerror = () => setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಕನ್ನಡ TTS ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ; MEGA MP3 ಲಿಂಕ್ ಬಳಸಿ.");
     window.speechSynthesis.speak(u);
   } else {
-    alert("ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಆಡಿಯೋ ಸೌಲಭ್ಯ ಲಭ್ಯವಿಲ್ಲ.");
+    setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್ ಆಡಿಯೋ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.");
   }
 }
 
 function stopAudio() {
   if (currentAudio) {
     currentAudio.pause();
+    currentAudio.currentTime = 0;
     currentAudio = null;
   }
+  if (currentObjectUrl) {
+    URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = null;
+  }
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  document.querySelectorAll(".audio-status").forEach(el => {
+    if (el.textContent.includes("ಪ್ಲೇ")) el.textContent = "⏹ ನಿಲ್ಲಿಸಲಾಗಿದೆ";
+  });
 }
 
 function exportManifest() {
@@ -379,15 +408,17 @@ function renderPosts() {
       <div class="post-photo"></div>
       <div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${idx}, this)">${(p.text || "").replace(/</g, "&lt;")}</div>
       <div class="audio-box">
-        <button onclick="playAudio(${idx})">▶ ಆಡಿಯೋ ಆಲಿಸಿ</button>
-        <button onclick="stopAudio()">⏹ ನಿಲ್ಲಿಸಿ</button>
+        <button type="button" onclick="playAudio(${idx})">▶ ಆಡಿಯೋ ಆಲಿಸಿ</button>
+        <button type="button" onclick="stopAudio()">⏹ ನಿಲ್ಲಿಸಿ</button>
+        <span class="audio-status" id="audioStatus-${idx}"></span>
+        <audio class="audio-player" id="audioPlayer-${idx}" controls></audio>
       </div>
       <div class="admin-actions">
-        <button onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
-        <button class="del-photo" onclick="deletePhoto(${idx})">🗑 Delete Photo</button>
-        <button onclick="setAudioUrl(${idx})">🎧 MEGA Audio Link</button>
-        <button class="save-post" onclick="saveLocal(); alert('ಉಳಿಸಲಾಗಿದೆ!')">💾 Save</button>
-        <button class="del-post" onclick="deletePost(${idx})">❌ Delete Post</button>
+        <button type="button" onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
+        <button type="button" class="del-photo" onclick="deletePhoto(${idx})">🗑 Delete Photo</button>
+        <button type="button" onclick="setAudioUrl(${idx})">🎧 MEGA Audio Link</button>
+        <button type="button" class="save-post" onclick="saveLocal(); alert('ಉಳಿಸಲಾಗಿದೆ!')">💾 Save</button>
+        <button type="button" class="del-post" onclick="deletePost(${idx})">❌ Delete Post</button>
       </div>
     `;
     if (p.photoMegaUrl) {
@@ -401,6 +432,7 @@ function renderPosts() {
 }
 
 (function init() {
+  document.body.className = "locked";
   const savedSrc = localStorage.getItem(MEGA_SRC_KEY) || DEFAULT_FM_NOTE_LINK;
   document.getElementById("megaSourceUrl").value = savedSrc;
   try {
@@ -415,6 +447,9 @@ function renderPosts() {
       audioMegaUrl: ""
     }];
     saveLocal();
+  }
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.getVoices();
   }
   renderPosts();
 })();
