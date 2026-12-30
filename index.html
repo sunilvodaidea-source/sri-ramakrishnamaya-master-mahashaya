@@ -296,6 +296,32 @@ function saveLocal() {
   }
   logTelemetry("saveLocal");
 }
+async function saveToRedis() {
+  saveLocal();
+  try {
+    const res = await fetch("/api/posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ posts })
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    alert("Redis ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ! ಮೊಬೈಲ್‌ನಲ್ಲೂ ಅಪ್‌ಡೇಟ್ ಆಗುತ್ತದೆ.");
+  } catch (e) {
+    alert("Local ನಲ್ಲಿ ಉಳಿದಿದೆ, ಆದರೆ Redis save ವಿಫಲ: " + e.message);
+  }
+}
+
+async function syncServerManifest() {
+  try {
+    const res = await fetch("/api/posts?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!Array.isArray(data.posts) || !data.posts.length) return;
+    posts = data.posts.map(normalizePost);
+    saveLocal();
+    renderPosts();
+  } catch (_) {}
+}
 
 function saveMegaSource() {
   const input = document.getElementById("megaSourceUrl");
