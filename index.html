@@ -504,6 +504,21 @@ function addDailyPost() {
   saveLocal();
   renderPosts();
 }
+function addDailyPost() {
+  if (!isEditing) return toggleAdmin();
+  posts.push(normalizePost({
+    id: "day-" + Date.now(),
+    date: "📅 " + todayStr(),
+    text: "ಶಾರದಾ ಮಾತೆ ಜಯಂತಿ — ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ ಬರಹ...",
+    photoMegaUrl: "",
+    audioMegaUrl: "",
+    likes: 0,
+    likedByMe: false,
+    comments: []
+  }, posts.length));
+  saveLocal();
+  renderPosts();
+}
 
 function addPhoto(idx) {
   if (!isEditing) return toggleAdmin();
