@@ -717,7 +717,8 @@ function renderPosts() {
         <button type="button" onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
         <button type="button" class="del-photo" onclick="deletePhoto(${idx})">🗑 Delete Photo</button>
         <button type="button" onclick="setAudioUrl(${idx})">🎧 MEGA Audio Link</button>
-        <button type="button" class="save-post" onclick="saveLocal(); alert('ಉಳಿಸಲಾಗಿದೆ!')">💾 Save</button>
+        <button type="button" class="save-post" onclick="saveLocal(); exportManifest(); alert('ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು posts.json ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ!');">💾 Save</button>
+
         <button type="button" class="del-post" onclick="deletePost(${idx})">❌ Delete Post</button>
       </div>
     `;
@@ -796,6 +797,52 @@ window.addEventListener("DOMContentLoaded", () => {
     console.error("Init error:", err);
   }
 });
+  async function syncServerManifest() {
+  try {
+    const res = await fetch("./posts.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!Array.isArray(data.posts) || !data.posts.length) return;
+
+    const serverPosts = data.posts.map(normalizePost);
+    const byId = new Map(posts.map(p => [p.id, p]));
+
+    for (const sp of serverPosts) {
+      const local = byId.get(sp.id);
+      if (!local) {
+        byId.set(sp.id, sp);
+      } else {
+        byId.set(sp.id, {
+          ...sp,
+          likes: Math.max(sp.likes || 0, local.likes || 0),
+          likedByMe: Boolean(local.likedByMe || sp.likedByMe),
+          comments: (local.comments && local.comments.length >= (sp.comments || []).length)
+            ? local.comments
+            : sp.comments
+        });
+      }
+    }
+
+    const serverIds = new Set(serverPosts.map(p => p.id));
+    const extras = posts.filter(p => !serverIds.has(p.id));
+    posts = [...serverPosts, ...extras];
+
+    if (typeof data.stickyPhotoUrl === "string" && data.stickyPhotoUrl && !localStorage.getItem(STICKY_PHOTO_KEY)) {
+      localStorage.setItem(STICKY_PHOTO_KEY, data.stickyPhotoUrl);
+      applyStickyPhoto(data.stickyPhotoUrl);
+    }
+
+    saveLocal();
+    renderPosts();
+  } catch (_) {}
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => syncServerManifest(), { once: true });
+} else {
+  syncServerManifest();
+}
+
 </script>
 </body>
 </html>
