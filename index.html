@@ -48,14 +48,6 @@ body.editing .admin-actions{display:flex}
 </head>
 <body class="locked">
 <div class="topbar">
-  <script>
-window.__adminQueue = false;
-window.toggleAdmin = window.toggleAdmin || function () {
-  window.__adminQueue = true;
-  alert("ಮುಖ್ಯ ಸ್ಕ್ರಿಪ್ಟ್ ಇನ್ನೂ ಲೋಡ್ ಆಗಿಲ್ಲ ಅಥವಾ ಅದರಲ್ಲಿ SyntaxError ಇದೆ. Console (F12) ಚೆಕ್ ಮಾಡಿ.");
-};
-</script>
-
   <div class="brand">🪔 ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ</div>
   <button id="adminBtn" type="button" onclick="toggleAdmin()">🔑 Admin</button>
 </div>
@@ -125,11 +117,369 @@ function setAdmin(on) {
   isEditing = Boolean(on);
   document.body.className = isEditing ? "editing" : "locked";
   const btn = document.getElementById("adminBtn");
-  btn.textContent = isEditing ? "🔓 Admin" : "🔑 Admin";
-  btn.className = isEditing ? "unlocked" : "";
+  if (btn) {
+    btn.textContent = isEditing ? "🔓 Admin" : "🔑 Admin";
+    btn.className = isEditing ? "unlocked" : "";
+  }
   renderPosts();
 }
 
 function saveLocal() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+  } catch (e) {
+    console.warn("localStorage quota exceeded:", e);
+  }
+}
+
+function saveMegaSource() {
+  const input = document.getElementById("megaSourceUrl");
+  const val = input ? input.value.trim() : "";
+  if (!val) return alert("MEGA URL ಹಾಕಿ.");
+  localStorage.setItem(MEGA_SRC_KEY, val);
+  loadFromMegaSource(val);
+}
+
+async function loadFromMegaSource(url) {
+  if (!/^https?:\/\//i.test(url)) return;
+  if (/mega\.nz\/fm\//i.test(url)) {
+    alert("MEGA /fm/ ಲಿಂಕ್ ನೇರ ಬ್ರೌಸರ್ fetch ಗೆ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ. Local/JSON ಡೇಟಾ ಬಳಸಲಾಗುತ್ತಿದೆ.");
+    return;
+  }
+  try {
+    if (/\.json(\?|$)/i.test(url)) {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const json = await res.json();
+      if (Array.isArray(json.posts)) {
+        posts = json.posts;
+        saveLocal();
+        renderPosts();
+        alert("MEGA JSON ನಿಂದ " + posts.length + " ಪೋಸ್ಟ್ ಲೋಡ್ ಆಗಿವೆ.");
+      }
+    } else if (window.mega?.File?.fromURL && /mega\.nz\/folder\//i.test(url)) {
+      const folder = window.mega.File.fromURL(url);
+      await new Promise((res, rej) => folder.loadAttributes(e => e ? rej(e) : res()));
+      const manifest = (folder.children || []).find(c => c.name === "posts.json");
+      if (!manifest) return alert("Folder ನಲ್ಲಿ posts.json ಕಂಡುಬಂದಿಲ್ಲ.");
+      const buf = await new Promise((res, rej) => manifest.downloadBuffer((e, d) => e ? rej(e) : res(d)));
+      const parsed = JSON.parse(new TextDecoder().decode(buf));
+      if (Array.isArray(parsed.posts)) {
+        posts = parsed.posts;
+        saveLocal();
+        renderPosts();
+      }
+    }
+  } catch (e) {
+    console.error(e);
+    alert("MEGA ಲೋಡ್ ದೋಷ: " + e.message);
+  }
+}
+
+function compressBlobToDataUrl(blob, maxDim = MAX_PHOTO_DIM, quality = PHOTO_QUALITY) {
+  return new Promise((resolve, reject) => {
+    const objUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.naturalWidth || maxDim;
+        let h = img.naturalHeight || maxDim;
+        const scale = Math.min(1, maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * scale));
+        h = Math.max(1, Math.round(h * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+
+        let dataUrl = canvas.toDataURL("image/webp", quality);
+        if (!dataUrl.startsWith("data:image/webp")) {
+          dataUrl = canvas.toDataURL("image/jpeg", quality);
+        }
+        URL.revokeObjectURL(objUrl);
+        resolve(dataUrl);
+      } catch (err) {
+        URL.revokeObjectURL(objUrl);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error("Image decode failed"));
+    };
+    img.src = objUrl;
+  });
+}
+
+function getPhotoCacheKey(url) {
+  return "mega_cmp_" + btoa(unescape(encodeURIComponent(url))).replace(/[^a-zA-Z0-9]/g, "").slice(0, 44);
+}
+
+async function resolveMegaMedia(url, imgEl) {
+  if (!url) return;
+  if (url.startsWith("data:image") || (/^https?:\/\//i.test(url) && !/mega\.nz\/file\//i.test(url))) {
+    imgEl.src = url;
+    return;
+  }
+  const cacheKey = getPhotoCacheKey(url);
+  const cached = localStorage.getItem(cacheKey);
+  if (cached) {
+    imgEl.src = cached;
+    return;
+  }
+  if (!window.mega?.File?.fromURL) return;
+  try {
+    const file = window.mega.File.fromURL(url);
+    await new Promise((res, rej) => file.loadAttributes(e => e ? rej(e) : res()));
+    const buf = await new Promise((res, rej) => file.downloadBuffer((e, d) => e ? rej(e) : res(d)));
+    const compressedUrl = await compressBlobToDataUrl(new Blob([buf]));
+    imgEl.src = compressedUrl;
+    if (compressedUrl.length <= MAX_CACHE_DATA_URL_CHARS) {
+      try { localStorage.setItem(cacheKey, compressedUrl); } catch (_) {}
+    }
+  } catch (err) {
+    console.error("MEGA image compress error:", err);
+  }
+}
+
+function addDailyPost() {
+  if (!isEditing) return toggleAdmin();
+  posts.unshift({
+    id: "day-" + Date.now(),
+    date: "📅 " + todayStr(),
+    text: "ಶಾರದಾ ಮಾತೆ ಜಯಂತಿ — ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ ಬರಹ...",
+    photoMegaUrl: "",
+    audioMegaUrl: ""
+  });
+  saveLocal();
+  renderPosts();
+}
+
+function addPhoto(idx) {
+  if (!isEditing) return toggleAdmin();
+  const url = prompt("ಫೋಟೋದ MEGA file link (https://mega.nz/file/...) paste ಮಾಡಿ:");
+  if (!url) return;
+  const cleanUrl = url.trim();
+  localStorage.removeItem(getPhotoCacheKey(cleanUrl));
+  posts[idx].photoMegaUrl = cleanUrl;
+  saveLocal();
+  renderPosts();
+}
+
+function deletePhoto(idx) {
+  if (!isEditing) return toggleAdmin();
+  if (!confirm("ಈ ಪೋಸ್ಟ್‌ನ ಫೋಟೋ ಅಳಿಸಬೇಕೇ?")) return;
+  const oldUrl = posts[idx].photoMegaUrl;
+  if (oldUrl) localStorage.removeItem(getPhotoCacheKey(oldUrl));
+  posts[idx].photoMegaUrl = "";
+  saveLocal();
+  renderPosts();
+}
+
+function setAudioUrl(idx) {
+  if (!isEditing) return toggleAdmin();
+  const url = prompt("ಆಡಿಯೋ ಫೈಲ್‌ನ MEGA link (ಅಥವಾ ಖಾಲಿ ಬಿಟ್ಟು TTS ಬಳಸಿ):");
+  if (url === null) return;
+  posts[idx].audioMegaUrl = url.trim();
+  saveLocal();
+  renderPosts();
+}
+
+function deletePost(idx) {
+  if (!isEditing) return toggleAdmin();
+  if (!confirm("ಈ ಪೋಸ್ಟ್ ಪೂರ್ತಿ ಡಿಲೀಟ್ ಮಾಡಬೇಕೇ?")) return;
+  const oldUrl = posts[idx].photoMegaUrl;
+  if (oldUrl) localStorage.removeItem(getPhotoCacheKey(oldUrl));
+  posts.splice(idx, 1);
+  saveLocal();
+  renderPosts();
+}
+
+function savePostText(idx, el) {
+  posts[idx].text = el.innerText;
+  saveLocal();
+}
+
+function setAudioStatus(idx, msg) {
+  const el = document.getElementById("audioStatus-" + idx);
+  if (el) el.textContent = msg;
+}
+
+async function playAudio(idx) {
+  stopAudio();
+  const p = posts[idx] || {};
+  const player = document.getElementById("audioPlayer-" + idx);
+
+  if (p.audioMegaUrl && /mega\.nz\/file\//i.test(p.audioMegaUrl) && window.mega?.File?.fromURL) {
+    try {
+      setAudioStatus(idx, "⏳ MEGA ಆಡಿಯೋ ಲೋಡ್ ಆಗುತ್ತಿದೆ...");
+      const file = window.mega.File.fromURL(p.audioMegaUrl);
+      await new Promise((res, rej) => file.loadAttributes(e => e ? rej(e) : res()));
+      const buf = await new Promise((res, rej) => file.downloadBuffer((e, d) => e ? rej(e) : res(d)));
+      currentObjectUrl = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
+      if (player) {
+        player.src = currentObjectUrl;
+        player.classList.add("active");
+        currentAudio = player;
+        await player.play();
+        setAudioStatus(idx, "🎵 MEGA ಆಡಿಯೋ ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
+        return;
+      }
+    } catch (e) {
+      console.error("MEGA audio failed:", e);
+      setAudioStatus(idx, "⚠️ MEGA ಆಡಿಯೋ ವಿಫಲ, TTS ಪ್ರಯತ್ನಿಸಲಾಗುತ್ತಿದೆ...");
+    }
+  }
+
+  if ("speechSynthesis" in window) {
+    const text = (p.text || "").trim();
+    if (!text) return setAudioStatus(idx, "ಓದಲು ಬರಹವಿಲ್ಲ.");
+    const voices = window.speechSynthesis.getVoices();
+    const knVoice = voices.find(v => /kn/i.test(v.lang));
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = knVoice ? knVoice.lang : "kn-IN";
+    if (knVoice) u.voice = knVoice;
+    u.rate = 0.92;
+    u.onstart = () => setAudioStatus(idx, knVoice ? "🔊 ಕನ್ನಡ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ" : "🔊 TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ (Default voice)");
+    u.onend = () => setAudioStatus(idx, "✅ ಪೂರ್ಣಗೊಂಡಿದೆ");
+    u.onerror = () => setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಕನ್ನಡ TTS ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ; MEGA MP3 ಲಿಂಕ್ ಬಳಸಿ.");
+    window.speechSynthesis.speak(u);
+  } else {
+    setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್ ಆಡಿಯೋ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.");
+  }
+}
+
+function stopAudio() {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.currentTime = 0;
+    currentAudio = null;
+  }
+  if (currentObjectUrl) {
+    URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl = null;
+  }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  document.querySelectorAll(".audio-status").forEach(el => {
+    if (el.textContent.includes("ಪ್ಲೇ")) el.textContent = "⏹ ನಿಲ್ಲಿಸಲಾಗಿದೆ";
+  });
+}
+
+function exportManifest() {
+  const blob = new Blob([JSON.stringify({ project: "ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ", fmNote: DEFAULT_FM_NOTE_LINK, posts }, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "posts.json";
+  a.click();
+}
+
+function importManifest(input) {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const data = JSON.parse(r.result);
+      if (Array.isArray(data.posts)) {
+        posts = data.posts;
+        saveLocal();
+        renderPosts();
+        alert("JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ.");
+      }
+    } catch (e) { alert("ಅಮಾನ್ಯ JSON ಫೈಲ್."); }
+  };
+  r.readAsText(f);
+}
+
+function renderPosts() {
+  const box = document.getElementById("posts");
+  if (!box) return;
+  box.innerHTML = "";
+  if (!posts.length) {
+    box.innerHTML = '<div class="post"><div class="post-text">ಇನ್ನೂ ಪೋಸ್ಟ್‌ಗಳಿಲ್ಲ. Admin ಲಾಗಿನ್ ಮಾಡಿ ದಿನದ ಮೊದಲ ಪೋಸ್ಟ್ ಸೇರಿಸಿ.</div></div>';
+    return;
+  }
+  posts.forEach((p, idx) => {
+    const card = document.createElement("div");
+    card.className = "post";
+    card.innerHTML = `
+      <div class="post-head">
+        <span class="post-date">${p.date || ""}</span>
+        <span>${p.audioMegaUrl ? "🎵 MEGA Audio" : "🔊 Kannada TTS"}</span>
+      </div>
+      <div class="post-photo"></div>
+      <div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${idx}, this)">${(p.text || "").replace(/</g, "&lt;")}</div>
+      <div class="audio-box">
+        <button type="button" onclick="playAudio(${idx})">▶ ಆಡಿಯೋ ಆಲಿಸಿ</button>
+        <button type="button" onclick="stopAudio()">⏹ ನಿಲ್ಲಿಸಿ</button>
+        <span class="audio-status" id="audioStatus-${idx}"></span>
+        <audio class="audio-player" id="audioPlayer-${idx}" controls></audio>
+      </div>
+      <div class="admin-actions">
+        <button type="button" onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
+        <button type="button" class="del-photo" onclick="deletePhoto(${idx})">🗑 Delete Photo</button>
+        <button type="button" onclick="setAudioUrl(${idx})">🎧 MEGA Audio Link</button>
+        <button type="button" class="save-post" onclick="saveLocal(); alert('ಉಳಿಸಲಾಗಿದೆ!')">💾 Save</button>
+        <button type="button" class="del-post" onclick="deletePost(${idx})">❌ Delete Post</button>
+      </div>
+    `;
+    if (p.photoMegaUrl) {
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      card.querySelector(".post-photo").appendChild(img);
+      resolveMegaMedia(p.photoMegaUrl, img);
+    }
+    box.appendChild(card);
+  });
+}
+
+Object.assign(window, {
+  toggleAdmin,
+  saveMegaSource,
+  addPhoto,
+  deletePhoto,
+  setAudioUrl,
+  deletePost,
+  savePostText,
+  playAudio,
+  stopAudio,
+  addDailyPost,
+  exportManifest,
+  importManifest,
+  saveLocal
+});
+
+window.addEventListener("DOMContentLoaded", () => {
+  try {
+    document.body.className = "locked";
+    const srcEl = document.getElementById("megaSourceUrl");
+    const savedSrc = localStorage.getItem(MEGA_SRC_KEY) || DEFAULT_FM_NOTE_LINK;
+    if (srcEl) srcEl.value = savedSrc;
+    try {
+      posts = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    } catch (_) {
+      posts = [];
+    }
+    if (!posts.length) {
+      posts = [{
+        id: "day-1",
+        date: "📅 " + todayStr(),
+        text: "ಶಾರದಾ ಮಾತೆ ಜಯಂತಿ — ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ ದಿನದ ಮೊದಲ ಬರಹ. Admin ಲಾಗಿನ್ ಮಾಡಿ MEGA ಫೋಟೋ ಮತ್ತು ಆಡಿಯೋ ಸೇರಿಸಬಹುದು.",
+        photoMegaUrl: "",
+        audioMegaUrl: ""
+      }];
+      saveLocal();
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+    }
+    renderPosts();
+  } catch (err) {
+    console.error("Init error:", err);
+  }
+});
+</script>
+</body>
+</html>
