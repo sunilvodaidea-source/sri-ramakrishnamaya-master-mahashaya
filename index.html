@@ -7,14 +7,87 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f7f4ec;color:#1f2328}
-.topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#2b1d0e;color:#fff7e6;position:sticky;top:0;z-index:100}
+
+/* Sticky Topbar + Hero Header together */
+.sticky-header{
+  position:sticky;
+  top:0;
+  z-index:100;
+  background:#f7f4ec;
+  border-bottom:1px solid #dfd3b5;
+  box-shadow:0 4px 14px rgba(43,29,14,.08);
+}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#2b1d0e;color:#fff7e6}
 .brand{font-weight:700;font-size:16px}
 .topbar button{background:#e0a82e;color:#1f1406;border:0;padding:7px 14px;border-radius:20px;font-weight:700;cursor:pointer}
 .topbar button.unlocked{background:#1b8a4b;color:#fff}
-.wrap{max-width:920px;margin:18px auto;padding:0 12px}
-.hero{background:#fff;border:1px solid #e3d7b8;border-radius:14px;padding:16px;margin-bottom:16px}
-.hero h1{margin:0;font-size:24px;color:#5a2d0c}
-.hero p{margin:4px 0 0;font-size:13.5px;color:#665c4e}
+
+.hero-wrap{max-width:920px;margin:0 auto;padding:10px 12px}
+.hero{
+  display:flex;
+  justify-content:space-between;
+  align-items:stretch;
+  gap:14px;
+  background:#fff;
+  border:1px solid #e3d7b8;
+  border-radius:14px;
+  padding:12px 16px;
+}
+.hero-meta{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.hero h1{margin:0;font-size:21px;line-height:1.25;color:#5a2d0c}
+.hero p{margin:4px 0 0;font-size:13px;line-height:1.35;color:#665c4e}
+.hero p + p{color:#5a2d0c;font-weight:600}
+
+/* Right-corner sticky photo matching the exact hero height */
+.hero-photo-slot{
+  position:relative;
+  flex:0 0 112px;
+  height:106px;
+  border-radius:10px;
+  border:1px dashed #cbb688;
+  background:#fcf7ea;
+  overflow:hidden;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+}
+.hero-photo-slot img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+.hero-photo-placeholder{
+  font-size:11px;
+  line-height:1.3;
+  color:#7c6a4a;
+  padding:6px;
+}
+.hero-photo-controls{
+  display:none;
+  position:absolute;
+  left:4px;
+  right:4px;
+  bottom:4px;
+  gap:4px;
+  justify-content:center;
+  z-index:2;
+}
+body.editing .hero-photo-controls{display:flex}
+.hero-photo-controls button{
+  border:0;
+  border-radius:6px;
+  padding:3px 6px;
+  font-size:10.5px;
+  font-weight:700;
+  cursor:pointer;
+  background:rgba(43,29,14,.88);
+  color:#fff7e6;
+}
+.hero-photo-controls button.clear{background:rgba(185,28,28,.9);color:#fff}
+
+.wrap{max-width:920px;margin:16px auto 32px;padding:0 12px}
 .mega-cfg{display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:12px}
 .mega-cfg input{flex:1;min-width:240px;padding:9px 12px;border:1px solid #cbb688;border-radius:8px;font-size:13.5px;background:#fff}
 .mega-cfg button{padding:9px 14px;border:0;border-radius:8px;background:#5a2d0c;color:#fff;font-weight:700;cursor:pointer}
@@ -57,23 +130,42 @@ body.editing .admin-actions{display:flex}
 .admin-actions button.del-post{background:#dc2626;color:#fff}
 .admin-actions button.save-post{background:#15803d;color:#fff}
 .meta-note{font-size:12px;color:#6b7280;margin-top:8px}
+
+@media (max-width:600px){
+  .hero{padding:10px 12px;gap:10px}
+  .hero h1{font-size:17.5px}
+  .hero p{font-size:11.8px}
+  .hero-photo-slot{flex:0 0 84px;height:86px}
+}
 </style>
 </head>
 <body class="locked">
-<div class="topbar">
-  <div class="brand">🪔 ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ</div>
-  <button id="adminBtn" type="button">🔑 Admin</button>
-</div>
-
-<div class="wrap">
-  <div class="hero">
-   <div>
-      <h1>ಲೇಖಕರು : ಸಂಧ್ಯಾ </h1>
-      <p>ಪ್ರಕಾಶಕರು: ಶ್ರೀನುಡಿ ಪ್ರಕಾಶನ </p>
-      <p>ವೆಬ್ ಪೇಜ್ ಸಂಪಾದಕರು : ಚಿನ್ವತ ( ಸುನಿಲ್ )</p>
-    </div>
+<header class="sticky-header">
+  <div class="topbar">
+    <div class="brand">🪔 ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ</div>
+    <button id="adminBtn" type="button">🔑 Admin</button>
   </div>
 
+  <div class="hero-wrap">
+    <div class="hero">
+      <div class="hero-meta">
+        <h1>ಲೇಖಕರು : ಸಂಧ್ಯಾ</h1>
+        <p>ಪ್ರಕಾಶಕರು: ಶ್ರೀನುಡಿ ಪ್ರಕಾಶನ</p>
+        <p>ವೆಬ್ ಪೇಜ್ ಸಂಪಾದಕರು : ಚಿನ್ವತ ( ಸುನಿಲ್ )</p>
+      </div>
+      <div class="hero-photo-slot" id="stickyPhotoSlot" title="Sticky ಫೋಟೋ">
+        <span class="hero-photo-placeholder" id="stickyPhotoPlaceholder">📷 ಫೋಟೋ</span>
+        <img id="stickyPhotoImg" alt="Sticky Photo" style="display:none">
+        <div class="hero-photo-controls">
+          <button type="button" onclick="setStickyPhoto()">📷</button>
+          <button type="button" class="clear" onclick="clearStickyPhoto()">✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
   <div class="admin-block" id="adminBlock">
     <div class="admin-row">
       <button type="button" onclick="addDailyPost()">➕ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್</button>
@@ -98,6 +190,7 @@ body.editing .admin-actions{display:flex}
 const ADMIN_EMAIL = "sunilvodaidea@gmail.com";
 const STORAGE_KEY = "rk_master_posts_v1";
 const MEGA_SRC_KEY = "rk_master_mega_src_v1";
+const STICKY_PHOTO_KEY = "rk_master_sticky_photo_v1";
 const DEFAULT_FM_NOTE_LINK = "https://mega.nz/fm/kMhi3arI";
 
 const MAX_PHOTO_DIM = 720;
@@ -296,12 +389,14 @@ async function resolveMegaMedia(url, imgEl) {
   if (!url) return;
   if (url.startsWith("data:image") || (/^https?:\/\//i.test(url) && !/mega\.nz\/file\//i.test(url))) {
     imgEl.src = url;
+    imgEl.style.display = "block";
     return;
   }
   const cacheKey = getPhotoCacheKey(url);
   const cached = localStorage.getItem(cacheKey);
   if (cached) {
     imgEl.src = cached;
+    imgEl.style.display = "block";
     return;
   }
   if (!window.mega?.File?.fromURL) return;
@@ -312,6 +407,7 @@ async function resolveMegaMedia(url, imgEl) {
     sessionMegaBytes += buf.byteLength || buf.length || 0;
     const compressedUrl = await compressBlobToDataUrl(new Blob([buf]));
     imgEl.src = compressedUrl;
+    imgEl.style.display = "block";
     if (compressedUrl.length <= MAX_CACHE_DATA_URL_CHARS) {
       try { localStorage.setItem(cacheKey, compressedUrl); } catch (_) {}
     }
@@ -319,6 +415,40 @@ async function resolveMegaMedia(url, imgEl) {
   } catch (err) {
     console.error("MEGA image compress error:", err);
   }
+}
+
+async function applyStickyPhoto(url) {
+  const img = document.getElementById("stickyPhotoImg");
+  const placeholder = document.getElementById("stickyPhotoPlaceholder");
+  if (!img || !placeholder) return;
+  if (!url) {
+    img.removeAttribute("src");
+    img.style.display = "none";
+    placeholder.style.display = "block";
+    return;
+  }
+  placeholder.style.display = "none";
+  img.style.display = "block";
+  await resolveMegaMedia(url, img);
+}
+
+function setStickyPhoto() {
+  if (!isEditing) return toggleAdmin();
+  const url = prompt("Sticky ಬಲಗಡೆ ಫೋಟೋದ MEGA file link ಅಥವಾ image URL paste ಮಾಡಿ:");
+  if (!url) return;
+  const cleanUrl = url.trim();
+  localStorage.setItem(STICKY_PHOTO_KEY, cleanUrl);
+  localStorage.removeItem(getPhotoCacheKey(cleanUrl));
+  applyStickyPhoto(cleanUrl);
+}
+
+function clearStickyPhoto() {
+  if (!isEditing) return toggleAdmin();
+  if (!confirm("Sticky ಫೋಟೋ ಅಳಿಸಬೇಕೇ?")) return;
+  const oldUrl = localStorage.getItem(STICKY_PHOTO_KEY);
+  if (oldUrl) localStorage.removeItem(getPhotoCacheKey(oldUrl));
+  localStorage.removeItem(STICKY_PHOTO_KEY);
+  applyStickyPhoto("");
 }
 
 function toggleLike(idx) {
@@ -488,7 +618,8 @@ function stopAudio() {
 }
 
 function exportManifest() {
-  const blob = new Blob([JSON.stringify({ project: "ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ", fmNote: DEFAULT_FM_NOTE_LINK, posts }, null, 2)], { type: "application/json" });
+  const stickyPhotoUrl = localStorage.getItem(STICKY_PHOTO_KEY) || "";
+  const blob = new Blob([JSON.stringify({ project: "ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ", fmNote: DEFAULT_FM_NOTE_LINK, stickyPhotoUrl, posts }, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "posts.json";
@@ -504,6 +635,10 @@ function importManifest(input) {
       const data = JSON.parse(r.result);
       if (Array.isArray(data.posts)) {
         posts = data.posts.map(normalizePost);
+        if (typeof data.stickyPhotoUrl === "string") {
+          localStorage.setItem(STICKY_PHOTO_KEY, data.stickyPhotoUrl);
+          applyStickyPhoto(data.stickyPhotoUrl);
+        }
         saveLocal();
         renderPosts();
         alert("JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ.");
@@ -585,6 +720,8 @@ function renderPosts() {
 Object.assign(window, {
   toggleAdmin,
   saveMegaSource,
+  setStickyPhoto,
+  clearStickyPhoto,
   addPhoto,
   deletePhoto,
   setAudioUrl,
@@ -613,6 +750,10 @@ window.addEventListener("DOMContentLoaded", () => {
     const srcEl = document.getElementById("megaSourceUrl");
     const savedSrc = localStorage.getItem(MEGA_SRC_KEY) || DEFAULT_FM_NOTE_LINK;
     if (srcEl) srcEl.value = savedSrc;
+
+    const savedStickyPhoto = localStorage.getItem(STICKY_PHOTO_KEY) || "";
+    if (savedStickyPhoto) applyStickyPhoto(savedStickyPhoto);
+
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
       posts = Array.isArray(parsed) ? parsed.map(normalizePost) : [];
