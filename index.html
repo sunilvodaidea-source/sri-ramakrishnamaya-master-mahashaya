@@ -48,6 +48,14 @@ body.editing .admin-actions{display:flex}
 </head>
 <body class="locked">
 <div class="topbar">
+  <script>
+window.__adminQueue = false;
+window.toggleAdmin = window.toggleAdmin || function () {
+  window.__adminQueue = true;
+  alert("ಮುಖ್ಯ ಸ್ಕ್ರಿಪ್ಟ್ ಇನ್ನೂ ಲೋಡ್ ಆಗಿಲ್ಲ ಅಥವಾ ಅದರಲ್ಲಿ SyntaxError ಇದೆ. Console (F12) ಚೆಕ್ ಮಾಡಿ.");
+};
+</script>
+
   <div class="brand">🪔 ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ</div>
   <button id="adminBtn" type="button" onclick="toggleAdmin()">🔑 Admin</button>
 </div>
