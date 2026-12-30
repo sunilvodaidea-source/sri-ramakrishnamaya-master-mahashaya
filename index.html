@@ -37,6 +37,19 @@ body.locked .admin-block,body.locked .admin-actions{display:none !important}
 .audio-status{font-size:13px;color:#5a2d0c;font-weight:600}
 .audio-player{width:100%;margin-top:6px;display:none}
 .audio-player.active{display:block}
+.social-box{padding:12px 16px;border-top:1px solid #efe6d2;background:#fffdf8}
+.social-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.like-btn{padding:7px 14px;border-radius:18px;border:1px solid #d5b87a;background:#fff;color:#5a2d0c;font-weight:700;cursor:pointer}
+.like-btn.active{background:#5a2d0c;color:#fff7e6;border-color:#5a2d0c}
+.comment-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.comment-form input{flex:1;min-width:140px;padding:8px 11px;border:1px solid #d8c7a3;border-radius:8px;font-size:13.5px}
+.comment-form button{padding:8px 14px;border:0;border-radius:8px;background:#2b1d0e;color:#fff7e6;font-weight:700;cursor:pointer}
+.comment-list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.comment-item{background:#f7f4ec;border:1px solid #e7dcc4;border-radius:8px;padding:8px 11px;font-size:13.5px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.comment-meta{font-weight:700;color:#5a2d0c;margin-right:6px}
+.comment-time{font-size:11.5px;color:#6b7280;display:block;margin-top:2px}
+.del-comment{display:none;border:0;background:#dc2626;color:#fff;border-radius:6px;padding:3px 7px;font-size:11px;cursor:pointer}
+body.editing .del-comment{display:inline-block}
 .admin-actions{display:none;padding:10px 16px;gap:8px;flex-wrap:wrap;border-top:1px solid #eee;background:#fafafa}
 body.editing .admin-actions{display:flex}
 .admin-actions button{padding:8px 12px;border:0;border-radius:8px;font-weight:700;cursor:pointer;background:#e8eefc;color:#1a4fc0}
@@ -49,7 +62,7 @@ body.editing .admin-actions{display:flex}
 <body class="locked">
 <div class="topbar">
   <div class="brand">🪔 ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ</div>
-  <button id="adminBtn" type="button" onclick="toggleAdmin()">🔑 Admin</button>
+  <button id="adminBtn" type="button">🔑 Admin</button>
 </div>
 
 <div class="wrap">
@@ -94,9 +107,66 @@ let isEditing = false;
 let posts = [];
 let currentAudio = null;
 let currentObjectUrl = null;
+let sessionMegaBytes = 0;
 
 function todayStr() {
   return new Date().toLocaleDateString("kn-IN", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function normalizePost(p, idx) {
+  return {
+    id: p.id || ("day-" + (idx + 1)),
+    date: p.date || ("📅 " + todayStr()),
+    text: p.text || "",
+    photoMegaUrl: p.photoMegaUrl || "",
+    audioMegaUrl: p.audioMegaUrl || "",
+    likes: Number.isFinite(Number(p.likes)) ? Number(p.likes) : 0,
+    likedByMe: Boolean(p.likedByMe),
+    comments: Array.isArray(p.comments) ? p.comments : []
+  };
+}
+
+function getStorageMetrics() {
+  let postsBytes = 0;
+  let cacheBytes = 0;
+  let cacheCount = 0;
+  try {
+    const rawPosts = localStorage.getItem(STORAGE_KEY) || "";
+    postsBytes = new Blob([rawPosts]).size;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith("mega_cmp_")) {
+        cacheCount++;
+        cacheBytes += new Blob([localStorage.getItem(k) || ""]).size;
+      }
+    }
+  } catch (_) {}
+  const totalLocalBytes = postsBytes + cacheBytes;
+  return {
+    postCount: posts.length,
+    postsKB: +(postsBytes / 1024).toFixed(2),
+    cacheCount,
+    cacheKB: +(cacheBytes / 1024).toFixed(2),
+    totalLocalKB: +(totalLocalBytes / 1024).toFixed(2),
+    megaFetchedKB: +(sessionMegaBytes / 1024).toFixed(2)
+  };
+}
+
+function logTelemetry(reason = "update") {
+  const m = getStorageMetrics();
+  console.log(
+    `[RK Master | ${reason}] Posts: ${m.postCount} | Data Used (Local): ${m.totalLocalKB} KB (Posts: ${m.postsKB} KB, Photo Cache: ${m.cacheKB} KB) | MEGA Session: ${m.megaFetchedKB} KB`
+  );
+  console.table([m]);
 }
 
 function toggleAdmin() {
@@ -130,6 +200,7 @@ function saveLocal() {
   } catch (e) {
     console.warn("localStorage quota exceeded:", e);
   }
+  logTelemetry("saveLocal");
 }
 
 function saveMegaSource() {
@@ -150,9 +221,11 @@ async function loadFromMegaSource(url) {
     if (/\.json(\?|$)/i.test(url)) {
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      const json = await res.json();
+      const text = await res.text();
+      sessionMegaBytes += new Blob([text]).size;
+      const json = JSON.parse(text);
       if (Array.isArray(json.posts)) {
-        posts = json.posts;
+        posts = json.posts.map(normalizePost);
         saveLocal();
         renderPosts();
         alert("MEGA JSON ನಿಂದ " + posts.length + " ಪೋಸ್ಟ್ ಲೋಡ್ ಆಗಿವೆ.");
@@ -163,9 +236,10 @@ async function loadFromMegaSource(url) {
       const manifest = (folder.children || []).find(c => c.name === "posts.json");
       if (!manifest) return alert("Folder ನಲ್ಲಿ posts.json ಕಂಡುಬಂದಿಲ್ಲ.");
       const buf = await new Promise((res, rej) => manifest.downloadBuffer((e, d) => e ? rej(e) : res(d)));
+      sessionMegaBytes += buf.byteLength || buf.length || 0;
       const parsed = JSON.parse(new TextDecoder().decode(buf));
       if (Array.isArray(parsed.posts)) {
-        posts = parsed.posts;
+        posts = parsed.posts.map(normalizePost);
         saveLocal();
         renderPosts();
       }
@@ -234,25 +308,68 @@ async function resolveMegaMedia(url, imgEl) {
     const file = window.mega.File.fromURL(url);
     await new Promise((res, rej) => file.loadAttributes(e => e ? rej(e) : res()));
     const buf = await new Promise((res, rej) => file.downloadBuffer((e, d) => e ? rej(e) : res(d)));
+    sessionMegaBytes += buf.byteLength || buf.length || 0;
     const compressedUrl = await compressBlobToDataUrl(new Blob([buf]));
     imgEl.src = compressedUrl;
     if (compressedUrl.length <= MAX_CACHE_DATA_URL_CHARS) {
       try { localStorage.setItem(cacheKey, compressedUrl); } catch (_) {}
     }
+    logTelemetry("megaPhoto");
   } catch (err) {
     console.error("MEGA image compress error:", err);
   }
 }
 
+function toggleLike(idx) {
+  const p = posts[idx];
+  if (!p) return;
+  p.likedByMe = !p.likedByMe;
+  p.likes = Math.max(0, (p.likes || 0) + (p.likedByMe ? 1 : -1));
+  saveLocal();
+  renderPosts();
+}
+
+function addComment(event, idx) {
+  event.preventDefault();
+  const p = posts[idx];
+  if (!p) return;
+  const nameInput = document.getElementById("commentName-" + idx);
+  const textInput = document.getElementById("commentText-" + idx);
+  const text = textInput ? textInput.value.trim() : "";
+  if (!text) return alert("ಕಾಮೆಂಟ್ ಬರೆಯಿರಿ.");
+  const author = (nameInput && nameInput.value.trim()) || "ಓದುಗರು";
+  p.comments = Array.isArray(p.comments) ? p.comments : [];
+  p.comments.push({
+    author,
+    text,
+    time: new Date().toLocaleString("kn-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+  });
+  textInput.value = "";
+  saveLocal();
+  renderPosts();
+}
+
+function deleteComment(postIdx, commentIdx) {
+  if (!isEditing) return toggleAdmin();
+  const p = posts[postIdx];
+  if (!p || !Array.isArray(p.comments)) return;
+  p.comments.splice(commentIdx, 1);
+  saveLocal();
+  renderPosts();
+}
+
 function addDailyPost() {
   if (!isEditing) return toggleAdmin();
-  posts.unshift({
+  posts.unshift(normalizePost({
     id: "day-" + Date.now(),
     date: "📅 " + todayStr(),
     text: "ಶಾರದಾ ಮಾತೆ ಜಯಂತಿ — ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ ಬರಹ...",
     photoMegaUrl: "",
-    audioMegaUrl: ""
-  });
+    audioMegaUrl: "",
+    likes: 0,
+    likedByMe: false,
+    comments: []
+  }, 0));
   saveLocal();
   renderPosts();
 }
@@ -318,6 +435,8 @@ async function playAudio(idx) {
       const file = window.mega.File.fromURL(p.audioMegaUrl);
       await new Promise((res, rej) => file.loadAttributes(e => e ? rej(e) : res()));
       const buf = await new Promise((res, rej) => file.downloadBuffer((e, d) => e ? rej(e) : res(d)));
+      sessionMegaBytes += buf.byteLength || buf.length || 0;
+      logTelemetry("megaAudio");
       currentObjectUrl = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
       if (player) {
         player.src = currentObjectUrl;
@@ -383,7 +502,7 @@ function importManifest(input) {
     try {
       const data = JSON.parse(r.result);
       if (Array.isArray(data.posts)) {
-        posts = data.posts;
+        posts = data.posts.map(normalizePost);
         saveLocal();
         renderPosts();
         alert("JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ.");
@@ -399,23 +518,49 @@ function renderPosts() {
   box.innerHTML = "";
   if (!posts.length) {
     box.innerHTML = '<div class="post"><div class="post-text">ಇನ್ನೂ ಪೋಸ್ಟ್‌ಗಳಿಲ್ಲ. Admin ಲಾಗಿನ್ ಮಾಡಿ ದಿನದ ಮೊದಲ ಪೋಸ್ಟ್ ಸೇರಿಸಿ.</div></div>';
+    logTelemetry("renderEmpty");
     return;
   }
   posts.forEach((p, idx) => {
+    const commentsHtml = (p.comments || []).map((c, cIdx) => `
+      <div class="comment-item">
+        <div>
+          <span class="comment-meta">${escapeHtml(c.author || "ಓದುಗರು")}:</span>
+          <span>${escapeHtml(c.text || "")}</span>
+          <span class="comment-time">${escapeHtml(c.time || "")}</span>
+        </div>
+        <button type="button" class="del-comment" onclick="deleteComment(${idx}, ${cIdx})">✕</button>
+      </div>
+    `).join("");
+
     const card = document.createElement("div");
     card.className = "post";
     card.innerHTML = `
       <div class="post-head">
-        <span class="post-date">${p.date || ""}</span>
+        <span class="post-date">${escapeHtml(p.date || "")}</span>
         <span>${p.audioMegaUrl ? "🎵 MEGA Audio" : "🔊 Kannada TTS"}</span>
       </div>
       <div class="post-photo"></div>
-      <div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${idx}, this)">${(p.text || "").replace(/</g, "&lt;")}</div>
+      <div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${idx}, this)">${escapeHtml(p.text || "")}</div>
       <div class="audio-box">
         <button type="button" onclick="playAudio(${idx})">▶ ಆಡಿಯೋ ಆಲಿಸಿ</button>
         <button type="button" onclick="stopAudio()">⏹ ನಿಲ್ಲಿಸಿ</button>
         <span class="audio-status" id="audioStatus-${idx}"></span>
         <audio class="audio-player" id="audioPlayer-${idx}" controls></audio>
+      </div>
+      <div class="social-box">
+        <div class="social-actions">
+          <button type="button" class="like-btn ${p.likedByMe ? "active" : ""}" onclick="toggleLike(${idx})">
+            👍 Like (${p.likes || 0})
+          </button>
+          <span>💬 Comments (${(p.comments || []).length})</span>
+        </div>
+        <form class="comment-form" onsubmit="addComment(event, ${idx})">
+          <input id="commentName-${idx}" placeholder="ನಿಮ್ಮ ಹೆಸರು (ಐಚ್ಛಿಕ)">
+          <input id="commentText-${idx}" placeholder="ಕಾಮೆಂಟ್ ಬರೆಯಿರಿ..." required>
+          <button type="submit">ಕಳುಹಿಸಿ</button>
+        </form>
+        <div class="comment-list">${commentsHtml}</div>
       </div>
       <div class="admin-actions">
         <button type="button" onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
@@ -433,6 +578,7 @@ function renderPosts() {
     }
     box.appendChild(card);
   });
+  logTelemetry("renderPosts");
 }
 
 Object.assign(window, {
@@ -443,33 +589,46 @@ Object.assign(window, {
   setAudioUrl,
   deletePost,
   savePostText,
+  toggleLike,
+  addComment,
+  deleteComment,
   playAudio,
   stopAudio,
   addDailyPost,
   exportManifest,
   importManifest,
-  saveLocal
+  saveLocal,
+  logTelemetry
 });
 
 window.addEventListener("DOMContentLoaded", () => {
   try {
     document.body.className = "locked";
+    const adminBtn = document.getElementById("adminBtn");
+    if (adminBtn) {
+      adminBtn.removeAttribute("onclick");
+      adminBtn.addEventListener("click", toggleAdmin);
+    }
     const srcEl = document.getElementById("megaSourceUrl");
     const savedSrc = localStorage.getItem(MEGA_SRC_KEY) || DEFAULT_FM_NOTE_LINK;
     if (srcEl) srcEl.value = savedSrc;
     try {
-      posts = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      posts = Array.isArray(parsed) ? parsed.map(normalizePost) : [];
     } catch (_) {
       posts = [];
     }
     if (!posts.length) {
-      posts = [{
+      posts = [normalizePost({
         id: "day-1",
         date: "📅 " + todayStr(),
         text: "ಶಾರದಾ ಮಾತೆ ಜಯಂತಿ — ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ ದಿನದ ಮೊದಲ ಬರಹ. Admin ಲಾಗಿನ್ ಮಾಡಿ MEGA ಫೋಟೋ ಮತ್ತು ಆಡಿಯೋ ಸೇರಿಸಬಹುದು.",
         photoMegaUrl: "",
-        audioMegaUrl: ""
-      }];
+        audioMegaUrl: "",
+        likes: 0,
+        likedByMe: false,
+        comments: []
+      }, 0)];
       saveLocal();
     }
     if ("speechSynthesis" in window) {
