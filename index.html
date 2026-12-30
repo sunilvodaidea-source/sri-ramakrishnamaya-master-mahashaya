@@ -169,7 +169,7 @@ body.editing .admin-actions{display:flex}
   <div class="admin-block" id="adminBlock">
     <div class="admin-row">
       <button type="button" onclick="addDailyPost()">➕ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್</button>
-      <button type="button" class="warn" onclick="exportManifest()">📤 Export JSON (MEGA Backup)</button>
+      <button type="button" class="warn" onclick="exportManifest()">📤 Export JSON (Backup)</button>
       <button type="button" class="warn" onclick="document.getElementById('importFile').click()">📥 Import JSON</button>
       <input type="file" id="importFile" accept="application/json" hidden onchange="importManifest(this)">
     </div>
@@ -178,7 +178,7 @@ body.editing .admin-actions{display:flex}
       <button type="button" onclick="saveMegaSource()">Load MEGA</button>
     </div>
     <div class="meta-note">
-      Admin: sunilvodaidea@gmail.com • ಗಮನಿಸಿ: ಖಾಸಗಿ <code>/fm/</code> ಲಿಂಕ್ ನೇರ ಬ್ರೌಸರ್ fetch ಗೆ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ; ಸಾರ್ವಜನಿಕ <code>posts.json</code> ಅಥವಾ <code>/file/</code> ಲಿಂಕ್‌ಗಳನ್ನು ಬಳಸಿ.
+      Admin: sunilvodaidea@gmail.com • Storage: Redis (<code>/api/posts</code>) + Local cache.
     </div>
   </div>
 
@@ -296,18 +296,22 @@ function saveLocal() {
   }
   logTelemetry("saveLocal");
 }
-async function saveToRedis() {
+
+async function saveToRedis(showAlert = true) {
   saveLocal();
   try {
+    const stickyPhotoUrl = localStorage.getItem(STICKY_PHOTO_KEY) || "";
     const res = await fetch("/api/posts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ posts })
+      body: JSON.stringify({ posts, stickyPhotoUrl })
     });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    alert("Redis ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ! ಮೊಬೈಲ್‌ನಲ್ಲೂ ಅಪ್‌ಡೇಟ್ ಆಗುತ್ತದೆ.");
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || ("HTTP " + res.status));
+    if (showAlert) alert("Redis ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ! ಮೊಬೈಲ್‌ನಲ್ಲೂ ಅಪ್‌ಡೇಟ್ ಆಗುತ್ತದೆ.");
   } catch (e) {
-    alert("Local ನಲ್ಲಿ ಉಳಿದಿದೆ, ಆದರೆ Redis save ವಿಫಲ: " + e.message);
+    console.error("Redis save error:", e);
+    if (showAlert) alert("Local ನಲ್ಲಿ ಉಳಿದಿದೆ, ಆದರೆ Redis save ವಿಫಲ: " + e.message);
   }
 }
 
@@ -317,7 +321,35 @@ async function syncServerManifest() {
     if (!res.ok) return;
     const data = await res.json();
     if (!Array.isArray(data.posts) || !data.posts.length) return;
-    posts = data.posts.map(normalizePost);
+
+    const serverPosts = data.posts.map(normalizePost);
+    const byId = new Map(posts.map(p => [p.id, p]));
+
+    for (const sp of serverPosts) {
+      const local = byId.get(sp.id);
+      if (!local) {
+        byId.set(sp.id, sp);
+      } else {
+        byId.set(sp.id, {
+          ...sp,
+          likes: Math.max(sp.likes || 0, local.likes || 0),
+          likedByMe: Boolean(local.likedByMe || sp.likedByMe),
+          comments: (local.comments && local.comments.length >= (sp.comments || []).length)
+            ? local.comments
+            : sp.comments
+        });
+      }
+    }
+
+    const serverIds = new Set(serverPosts.map(p => p.id));
+    const extras = posts.filter(p => !serverIds.has(p.id));
+    posts = [...serverPosts, ...extras];
+
+    if (typeof data.stickyPhotoUrl === "string" && data.stickyPhotoUrl) {
+      localStorage.setItem(STICKY_PHOTO_KEY, data.stickyPhotoUrl);
+      applyStickyPhoto(data.stickyPhotoUrl);
+    }
+
     saveLocal();
     renderPosts();
   } catch (_) {}
@@ -346,7 +378,7 @@ async function loadFromMegaSource(url) {
       const json = JSON.parse(text);
       if (Array.isArray(json.posts)) {
         posts = json.posts.map(normalizePost);
-        saveLocal();
+        await saveToRedis(false);
         renderPosts();
         alert("MEGA JSON ನಿಂದ " + posts.length + " ಪೋಸ್ಟ್ ಲೋಡ್ ಆಗಿವೆ.");
       }
@@ -360,7 +392,7 @@ async function loadFromMegaSource(url) {
       const parsed = JSON.parse(new TextDecoder().decode(buf));
       if (Array.isArray(parsed.posts)) {
         posts = parsed.posts.map(normalizePost);
-        saveLocal();
+        await saveToRedis(false);
         renderPosts();
       }
     }
@@ -466,6 +498,7 @@ function setStickyPhoto() {
   localStorage.setItem(STICKY_PHOTO_KEY, cleanUrl);
   localStorage.removeItem(getPhotoCacheKey(cleanUrl));
   applyStickyPhoto(cleanUrl);
+  saveToRedis(false);
 }
 
 function clearStickyPhoto() {
@@ -475,6 +508,7 @@ function clearStickyPhoto() {
   if (oldUrl) localStorage.removeItem(getPhotoCacheKey(oldUrl));
   localStorage.removeItem(STICKY_PHOTO_KEY);
   applyStickyPhoto("");
+  saveToRedis(false);
 }
 
 function toggleLike(idx) {
@@ -484,6 +518,7 @@ function toggleLike(idx) {
   p.likes = Math.max(0, (p.likes || 0) + (p.likedByMe ? 1 : -1));
   saveLocal();
   renderPosts();
+  saveToRedis(false);
 }
 
 function addComment(event, idx) {
@@ -504,6 +539,7 @@ function addComment(event, idx) {
   textInput.value = "";
   saveLocal();
   renderPosts();
+  saveToRedis(false);
 }
 
 function deleteComment(postIdx, commentIdx) {
@@ -513,6 +549,7 @@ function deleteComment(postIdx, commentIdx) {
   p.comments.splice(commentIdx, 1);
   saveLocal();
   renderPosts();
+  saveToRedis(false);
 }
 
 function addDailyPost() {
@@ -569,6 +606,7 @@ function deletePost(idx) {
   posts.splice(idx, 1);
   saveLocal();
   renderPosts();
+  saveToRedis(false);
 }
 
 function savePostText(idx, el) {
@@ -656,7 +694,7 @@ function importManifest(input) {
   const f = input.files && input.files[0];
   if (!f) return;
   const r = new FileReader();
-  r.onload = () => {
+  r.onload = async () => {
     try {
       const data = JSON.parse(r.result);
       if (Array.isArray(data.posts)) {
@@ -665,9 +703,9 @@ function importManifest(input) {
           localStorage.setItem(STICKY_PHOTO_KEY, data.stickyPhotoUrl);
           applyStickyPhoto(data.stickyPhotoUrl);
         }
-        saveLocal();
+        await saveToRedis(false);
         renderPosts();
-        alert("JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ.");
+        alert("JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ ಮತ್ತು Redis ಗೆ ಉಳಿಸಲಾಗಿದೆ.");
       }
     } catch (e) { alert("ಅಮಾನ್ಯ JSON ಫೈಲ್."); }
   };
@@ -728,7 +766,7 @@ function renderPosts() {
         <button type="button" onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
         <button type="button" class="del-photo" onclick="deletePhoto(${idx})">🗑 Delete Photo</button>
         <button type="button" onclick="setAudioUrl(${idx})">🎧 MEGA Audio Link</button>
-        <button type="button" class="save-post" onclick="saveLocal(); exportManifest(); alert('ಉಳಿಸಲಾಗಿದೆ ಮತ್ತು posts.json ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ!');">💾 Save</button>
+        <button type="button" class="save-post" onclick="saveToRedis(true)">💾 Save</button>
         <button type="button" class="del-post" onclick="deletePost(${idx})">❌ Delete Post</button>
       </div>
     `;
@@ -741,46 +779,6 @@ function renderPosts() {
     box.appendChild(card);
   });
   logTelemetry("renderPosts");
-}
-
-async function syncServerManifest() {
-  try {
-    const res = await fetch("./posts.json?t=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!Array.isArray(data.posts) || !data.posts.length) return;
-
-    const serverPosts = data.posts.map(normalizePost);
-    const byId = new Map(posts.map(p => [p.id, p]));
-
-    for (const sp of serverPosts) {
-      const local = byId.get(sp.id);
-      if (!local) {
-        byId.set(sp.id, sp);
-      } else {
-        byId.set(sp.id, {
-          ...sp,
-          likes: Math.max(sp.likes || 0, local.likes || 0),
-          likedByMe: Boolean(local.likedByMe || sp.likedByMe),
-          comments: (local.comments && local.comments.length >= (sp.comments || []).length)
-            ? local.comments
-            : sp.comments
-        });
-      }
-    }
-
-    const serverIds = new Set(serverPosts.map(p => p.id));
-    const extras = posts.filter(p => !serverIds.has(p.id));
-    posts = [...serverPosts, ...extras];
-
-    if (typeof data.stickyPhotoUrl === "string" && data.stickyPhotoUrl && !localStorage.getItem(STICKY_PHOTO_KEY)) {
-      localStorage.setItem(STICKY_PHOTO_KEY, data.stickyPhotoUrl);
-      applyStickyPhoto(data.stickyPhotoUrl);
-    }
-
-    saveLocal();
-    renderPosts();
-  } catch (_) {}
 }
 
 Object.assign(window, {
@@ -802,6 +800,7 @@ Object.assign(window, {
   exportManifest,
   importManifest,
   saveLocal,
+  saveToRedis,
   logTelemetry,
   syncServerManifest
 });
