@@ -1,0 +1,8 @@
+{
+  "name": "sri-ramakrishnamaya-master-mahashaya",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}
