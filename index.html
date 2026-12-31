@@ -743,77 +743,81 @@ function speakPostText(idx, rawText) {
     return;
   }
 
+  const lines = text
+    .split(/\n+/)
+    .flatMap(line => line.match(/[^.!?।]+[.!?।]*|.{1,160}/g) || [])
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  if (!lines.length) return;
+
   const pickVoice = () => {
     const voices = window.speechSynthesis.getVoices() || [];
     return (
       voices.find(v => /^kn(-|_|$)/i.test(v.lang)) ||
       voices.find(v => /kannada/i.test(v.name)) ||
-      voices.find(v => /^hi(-|_|$)/i.test(v.lang)) ||
       voices.find(v => /^en(-|_)?in/i.test(v.lang)) ||
       voices[0] ||
       null
     );
   };
 
-  // ಉದ್ದದ ಕನ್ನಡ ಬರಹವನ್ನು ಸಣ್ಣ ತುಂಡುಗಳಾಗಿ ಓದಿದರೆ Android ನಲ್ಲಿ ಕಟ್ ಆಗುವುದಿಲ್ಲ
-  const chunks = text.match(/[^.!?।\n]+[.!?।\n]*|.{1,220}/g) || [text];
   let i = 0;
+  let cancelled = false;
 
-  const speakNext = () => {
-    if (i >= chunks.length) {
+  const speakLine = () => {
+    if (cancelled) return;
+    if (i >= lines.length) {
       setAudioStatus(idx, "✅ ಪೂರ್ಣಗೊಂಡಿದೆ");
       return;
     }
-    const part = chunks[i++].trim();
-    if (!part) return speakNext();
 
+    const line = lines[i++];
     const voice = pickVoice();
-    const u = new SpeechSynthesisUtterance(part);
-    u.lang = voice ? voice.lang : "kn-IN";
-    if (voice) u.voice = voice;
+    const u = new SpeechSynthesisUtterance(line);
+
+    if (voice && /^kn/i.test(voice.lang)) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    } else {
+      u.lang = "en-IN";
+    }
+
     u.rate = 0.92;
-
     u.onstart = () => {
-      if (voice && /^kn/i.test(voice.lang)) {
-        setAudioStatus(idx, "🔊 ಕನ್ನಡ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
-      } else if (voice) {
-        setAudioStatus(idx, `🔊 ಮೊಬೈಲ್ TTS (${voice.lang})`);
-      } else {
-        setAudioStatus(idx, "🔊 ಮೊಬೈಲ್ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
-      }
+      setAudioStatus(idx, `🔊 ಓದುತ್ತಿದೆ (${i}/${lines.length})`);
     };
-    u.onend = speakNext;
+    u.onend = () => {
+      setTimeout(speakLine, 80);
+    };
     u.onerror = () => {
-      // ಕೆಲವು Android Chrome ಗಳಲ್ಲಿ voice ಕೊಡದೆ lang ಮಾತ್ರ ಕೊಟ್ಟರೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ
-      if (u.voice) {
-        const u2 = new SpeechSynthesisUtterance(part);
-        u2.lang = "kn-IN";
-        u2.rate = 0.92;
-        u2.onend = speakNext;
-        u2.onerror = () => setAudioStatus(idx, "⏹ ಆಡಿಯೋ ನಿಂತಿದೆ (ಫೋನ್ TTS ಸೆಟ್ಟಿಂಗ್ಸ್ ಪರಿಶೀಲಿಸಿ)");
-        window.speechSynthesis.speak(u2);
-      } else {
-        setAudioStatus(idx, "⏹ ಆಡಿಯೋ ನಿಂತಿದೆ (ಫೋನ್ TTS ಸೆಟ್ಟಿಂಗ್ಸ್ ಪರಿಶೀಲಿಸಿ)");
-      }
+      setTimeout(speakLine, 120);
     };
 
-    window.speechSynthesis.speak(u);
+    try {
+      window.speechSynthesis.speak(u);
+    } catch (_) {
+      setTimeout(speakLine, 120);
+    }
   };
 
-  const voicesNow = window.speechSynthesis.getVoices() || [];
-  if (voicesNow.length === 0) {
-    let started = false;
-    const onReady = () => {
-      if (started) return;
-      started = true;
-      window.speechSynthesis.removeEventListener("voiceschanged", onReady);
-      speakNext();
-    };
-    window.speechSynthesis.addEventListener("voiceschanged", onReady);
-    setTimeout(onReady, 350);
-  } else {
-    speakNext();
-  }
+  window.speechSynthesis.cancel();
+  setTimeout(() => {
+    const voicesNow = window.speechSynthesis.getVoices() || [];
+    if (voicesNow.length === 0) {
+      let started = false;
+      const onReady = () => {
+        if (started) return;
+        started = true;
+        window.speechSynthesis.removeEventListener("voiceschanged", onReady);
+        speakLine();
+      };
+      window.speechSynthesis.addEventListener("voiceschanged", onReady);
+      setTimeout(onReady, 350);
+    } else {
+      speakLine();
+    }
+  }, 150);
 }
 
 function stopAudio() {
