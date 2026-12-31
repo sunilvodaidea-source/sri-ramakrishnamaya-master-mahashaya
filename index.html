@@ -708,84 +708,111 @@ function setAudioStatus(idx, msg) {
   if (el) el.textContent = msg;
 }
 
-async function playAudio(idx) {
+function playAudio(idx) {
   stopAudio();
   const p = posts[idx] || {};
   const player = document.getElementById("audioPlayer-" + idx);
 
-  if (p.audioMegaUrl && /mega\.nz\/file\//i.test(p.audioMegaUrl) && window.mega?.File?.fromURL) {
-    try {
-      setAudioStatus(idx, "⏳ MEGA ಆಡಿಯೋ ಲೋಡ್ ಆಗುತ್ತಿದೆ...");
-      const file = window.mega.File.fromURL(p.audioMegaUrl);
-      await new Promise((res, rej) => file.loadAttributes(e => e ? rej(e) : res()));
-      const buf = await new Promise((res, rej) => file.downloadBuffer((e, d) => e ? rej(e) : res(d)));
-      sessionMegaBytes += buf.byteLength || buf.length || 0;
-      logTelemetry("megaAudio");
-      currentObjectUrl = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
-      if (player) {
-        player.src = currentObjectUrl;
-        player.classList.add("active");
-        currentAudio = player;
-        await player.play();
-        setAudioStatus(idx, "🎵 MEGA ಆಡಿಯೋ ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
-        return;
-      }
-    } catch (e) {
-      console.error("MEGA audio failed:", e);
-      setAudioStatus(idx, "⚠️ MEGA ಆಡಿಯೋ ವಿಫಲ, TTS ಪ್ರಯತ್ನಿಸಲಾಗುತ್ತಿದೆ...");
-    }
+  // 1. ನೇರ MP3/Audio URL ಇದ್ದರೆ (MEGA ಅಲ್ಲದ ಸಾಮಾನ್ಯ ಲಿಂಕ್) ಮೊಬೈಲ್ player ನಲ್ಲಿ ಪ್ಲೇ ಮಾಡಿ
+  if (p.audioMegaUrl && /^https?:\/\//i.test(p.audioMegaUrl) && !/mega\.nz/i.test(p.audioMegaUrl) && player) {
+    player.src = p.audioMegaUrl;
+    player.classList.add("active");
+    currentAudio = player;
+    setAudioStatus(idx, "🎵 ಆಡಿಯೋ ಲೋಡ್ ಆಗುತ್ತಿದೆ...");
+    player.play().then(() => {
+      setAudioStatus(idx, "🎵 ಆಡಿಯೋ ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
+    }).catch(() => {
+      setAudioStatus(idx, "⚠️ ನೇರ ಆಡಿಯೋ ಪ್ಲೇ ಆಗಲಿಲ್ಲ, TTS ಪ್ರಯತ್ನಿಸಲಾಗುತ್ತಿದೆ...");
+      speakPostText(idx, p.text || "");
+    });
+    return;
   }
 
-  if ("speechSynthesis" in window) {
-    const text = (p.text || "").trim();
-    if (!text) return setAudioStatus(idx, "ಓದಲು ಬರಹವಿಲ್ಲ.");
+  // 2. ಇಲ್ಲದಿದ್ದರೆ ಮೊಬೈಲ್ TTS
+  speakPostText(idx, p.text || "");
+}
 
-    const pickVoice = () => {
-      const voices = window.speechSynthesis.getVoices() || [];
-      return (
-        voices.find(v => /^kn(-|_|$)/i.test(v.lang)) ||
-        voices.find(v => /kannada/i.test(v.name)) ||
-        voices.find(v => /^hi(-|_|$)/i.test(v.lang)) ||
-        voices.find(v => /^en(-|_)?in/i.test(v.lang)) ||
-        null
-      );
-    };
+function speakPostText(idx, rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) {
+    setAudioStatus(idx, "ಓದಲು ಬರಹವಿಲ್ಲ.");
+    return;
+  }
+  if (!("speechSynthesis" in window)) {
+    setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್ TTS ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.");
+    return;
+  }
 
-    const speakNow = () => {
-      const chosen = pickVoice();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = chosen ? chosen.lang : "kn-IN";
-      if (chosen) u.voice = chosen;
-      u.rate = 0.92;
-      u.onstart = () => {
-        if (chosen && /^kn/i.test(chosen.lang)) {
-          setAudioStatus(idx, "🔊 ಕನ್ನಡ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
-        } else if (chosen) {
-          setAudioStatus(idx, `🔊 TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ (${chosen.lang})`);
-        } else {
-          setAudioStatus(idx, "🔊 Default TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
-        }
-      };
-      u.onend = () => setAudioStatus(idx, "✅ ಪೂರ್ಣಗೊಂಡಿದೆ");
-      u.onerror = () => setAudioStatus(idx, "🎧 MEGA MP3 ಲಿಂಕ್ ಸೇರಿಸಿ (Admin → 🎧 MEGA Audio Link).");
-      window.speechSynthesis.speak(u);
-    };
+  const pickVoice = () => {
+    const voices = window.speechSynthesis.getVoices() || [];
+    return (
+      voices.find(v => /^kn(-|_|$)/i.test(v.lang)) ||
+      voices.find(v => /kannada/i.test(v.name)) ||
+      voices.find(v => /^hi(-|_|$)/i.test(v.lang)) ||
+      voices.find(v => /^en(-|_)?in/i.test(v.lang)) ||
+      voices[0] ||
+      null
+    );
+  };
 
-    if ((window.speechSynthesis.getVoices() || []).length === 0) {
-      let done = false;
-      const onVoices = () => {
-        if (done) return;
-        done = true;
-        window.speechSynthesis.removeEventListener("voiceschanged", onVoices);
-        speakNow();
-      };
-      window.speechSynthesis.addEventListener("voiceschanged", onVoices);
-      setTimeout(onVoices, 400);
-    } else {
-      speakNow();
+  // ಉದ್ದದ ಕನ್ನಡ ಬರಹವನ್ನು ಸಣ್ಣ ತುಂಡುಗಳಾಗಿ ಓದಿದರೆ Android ನಲ್ಲಿ ಕಟ್ ಆಗುವುದಿಲ್ಲ
+  const chunks = text.match(/[^.!?।\n]+[.!?।\n]*|.{1,220}/g) || [text];
+  let i = 0;
+
+  const speakNext = () => {
+    if (i >= chunks.length) {
+      setAudioStatus(idx, "✅ ಪೂರ್ಣಗೊಂಡಿದೆ");
+      return;
     }
+    const part = chunks[i++].trim();
+    if (!part) return speakNext();
+
+    const voice = pickVoice();
+    const u = new SpeechSynthesisUtterance(part);
+    u.lang = voice ? voice.lang : "kn-IN";
+    if (voice) u.voice = voice;
+    u.rate = 0.92;
+
+    u.onstart = () => {
+      if (voice && /^kn/i.test(voice.lang)) {
+        setAudioStatus(idx, "🔊 ಕನ್ನಡ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
+      } else if (voice) {
+        setAudioStatus(idx, `🔊 ಮೊಬೈಲ್ TTS (${voice.lang})`);
+      } else {
+        setAudioStatus(idx, "🔊 ಮೊಬೈಲ್ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
+      }
+    };
+    u.onend = speakNext;
+    u.onerror = () => {
+      // ಕೆಲವು Android Chrome ಗಳಲ್ಲಿ voice ಕೊಡದೆ lang ಮಾತ್ರ ಕೊಟ್ಟರೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ
+      if (u.voice) {
+        const u2 = new SpeechSynthesisUtterance(part);
+        u2.lang = "kn-IN";
+        u2.rate = 0.92;
+        u2.onend = speakNext;
+        u2.onerror = () => setAudioStatus(idx, "⏹ ಆಡಿಯೋ ನಿಂತಿದೆ (ಫೋನ್ TTS ಸೆಟ್ಟಿಂಗ್ಸ್ ಪರಿಶೀಲಿಸಿ)");
+        window.speechSynthesis.speak(u2);
+      } else {
+        setAudioStatus(idx, "⏹ ಆಡಿಯೋ ನಿಂತಿದೆ (ಫೋನ್ TTS ಸೆಟ್ಟಿಂಗ್ಸ್ ಪರಿಶೀಲಿಸಿ)");
+      }
+    };
+
+    window.speechSynthesis.speak(u);
+  };
+
+  const voicesNow = window.speechSynthesis.getVoices() || [];
+  if (voicesNow.length === 0) {
+    let started = false;
+    const onReady = () => {
+      if (started) return;
+      started = true;
+      window.speechSynthesis.removeEventListener("voiceschanged", onReady);
+      speakNext();
+    };
+    window.speechSynthesis.addEventListener("voiceschanged", onReady);
+    setTimeout(onReady, 350);
   } else {
-    setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್ ಆಡಿಯೋ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.");
+    speakNext();
   }
 }
 
@@ -799,9 +826,13 @@ function stopAudio() {
     URL.revokeObjectURL(currentObjectUrl);
     currentObjectUrl = null;
   }
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
   document.querySelectorAll(".audio-status").forEach(el => {
-    if (el.textContent.includes("ಪ್ಲೇ")) el.textContent = "⏹ ನಿಲ್ಲಿಸಲಾಗಿದೆ";
+    if (el.textContent.includes("ಪ್ಲೇ") || el.textContent.includes("TTS")) {
+      el.textContent = "⏹ ನಿಲ್ಲಿಸಲಾಗಿದೆ";
+    }
   });
 }
 
