@@ -878,19 +878,7 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (_) {
       posts = [];
     }
-    if (!posts.length) {
-      posts = [normalizePost({
-        id: "day-1",
-        date: "📅 " + todayStr(),
-        text: "ಶಾರದಾ ಮಾತೆ ಜಯಂತಿ — ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ ದಿನದ ಮೊದಲ ಬರಹ. Admin ಲಾಗಿನ್ ಮಾಡಿ MEGA ಫೋಟೋ ಮತ್ತು ಆಡಿಯೋ ಸೇರಿಸಬಹುದು.",
-        photoMegaUrl: "",
-        audioMegaUrl: "",
-        likes: 0,
-        likedByMe: false,
-        comments: []
-      }, 0)];
-      saveLocal();
-    }
+  
     if ("speechSynthesis" in window) {
       window.speechSynthesis.getVoices();
     }
