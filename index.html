@@ -871,7 +871,7 @@ function renderPosts() {
   logTelemetry("renderPosts");
 }
 
-Object.assign(window, {
+const __windowExports = {
   toggleAdmin,
   pickAdminEmail,
   closeAdminModal,
@@ -896,11 +896,13 @@ Object.assign(window, {
   saveToFirebase,
   logTelemetry,
   syncServerManifest
-});
-
-
+};
+for (const [k, v] of Object.entries(__windowExports)) {
+  if (typeof v === "function") window[k] = v;
+}
 
 window.addEventListener("DOMContentLoaded", () => {
+
   try {
     document.body.className = "locked";
     const adminBtn = document.getElementById("adminBtn");
