@@ -896,10 +896,7 @@ function renderPosts() {
     const card = document.createElement("div");
     card.className = "post";
     card.innerHTML = `
-      <div class="post-head">
-        <span class="post-date">${escapeHtml(p.date || "")}</span>
-        <span>${p.audioMegaUrl ? "🎵 MEGA Audio" : "🔊 Kannada TTS"}</span>
-      </div>
+     
       <div class="post-photo"></div>
       <div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${idx}, this)">${escapeHtml(p.text || "")}</div>
       <div class="audio-box">
