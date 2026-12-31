@@ -736,7 +736,7 @@ async function playAudio(idx) {
     }
   }
 
-    if ("speechSynthesis" in window) {
+  if ("speechSynthesis" in window) {
     const text = (p.text || "").trim();
     if (!text) return setAudioStatus(idx, "ಓದಲು ಬರಹವಿಲ್ಲ.");
 
@@ -787,6 +787,7 @@ async function playAudio(idx) {
   } else {
     setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್ ಆಡಿಯೋ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.");
   }
+}
 
 function stopAudio() {
   if (currentAudio) {
@@ -803,6 +804,7 @@ function stopAudio() {
     if (el.textContent.includes("ಪ್ಲೇ")) el.textContent = "⏹ ನಿಲ್ಲಿಸಲಾಗಿದೆ";
   });
 }
+
 
 function exportManifest() {
   const stickyPhotoUrl = localStorage.getItem(STICKY_PHOTO_KEY) || "";
