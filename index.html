@@ -893,7 +893,13 @@ Object.assign(window, {
   saveToFirebase,
   logTelemetry,
   syncServerManifest
+  Object.assign(window, {
+  // ... ನಿಮ್ಮ ಇತರೆ ಫಂಕ್ಷನ್‌ಗಳು ...
+  pickAdminEmail,
+  closeAdminModal,
+  submitAdminModal
 });
+
 
 window.addEventListener("DOMContentLoaded", () => {
   try {
