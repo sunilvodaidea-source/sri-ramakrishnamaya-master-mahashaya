@@ -919,13 +919,7 @@ function renderPosts() {
         </form>
         <div class="comment-list">${commentsHtml}</div>
       </div>
-      <div class="admin-actions">
-        <button type="button" onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
-        <button type="button" class="del-photo" onclick="deletePhoto(${idx})">🗑 Delete Photo</button>
-        <button type="button" onclick="setAudioUrl(${idx})">🎧 MEGA Audio Link</button>
-        <button type="button" class="save-post" onclick="saveToFirebase(true)">💾 Save</button>
-        <button type="button" class="del-post" onclick="deletePost(${idx})">❌ Delete Post</button>
-      </div>
+      
     `;
     if (p.photoMegaUrl) {
       const img = document.createElement("img");
