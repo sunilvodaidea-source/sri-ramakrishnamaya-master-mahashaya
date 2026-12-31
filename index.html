@@ -9,7 +9,7 @@
 <div id="adminModal"><div class="admin-modal-card"><div class="admin-modal-title">🔑 Admin Login</div><button class="admin-pill-btn" onclick="pickAdminEmail('sunilvodaidea@gmail.com')">✉️ sunilvodaidea@gmail.com (Tap to select)</button><input id="adminEmailInput" class="admin-modal-input" type="email" placeholder="Mail ID ಅಥವಾ UID"><div class="admin-modal-actions"><button onclick="closeAdminModal()">Cancel</button><button class="admin-modal-ok" onclick="submitAdminModal()">OK</button></div></div></div>
 <script src="https://unpkg.com/megajs@1.3.10/dist/main.browser-umd.js"></script><script>
 const ADMIN_EMAIL='sunilvodaidea@gmail.com',ADMIN_UID='8W7RsIDrG7N1nyzjuleXqGfqBtn1',ADMIN_SESSION_KEY='rk_admin_ok_v1',STORAGE_KEY='rk_master_posts_v1',MEGA_SRC_KEY='rk_master_mega_src_v1',STICKY_PHOTO_KEY='rk_master_sticky_photo_v1',DEFAULT_FM_NOTE_LINK='https://mega.nz/fm/kMhi3arI',FIREBASE_DB_URL='https://master-mahashaya-default-rtdb.firebaseio.com',FIREBASE_PATH='/rk_master_manifest.json';
-let isEditing=false,posts=[],sessionMegaBytes=0,activeSpeechIndex=-1,speechToken=0;
+let isEditing=false,posts=[],sessionMegaBytes=0;
 const $=id=>document.getElementById(id);
 function todayStr(){return new Date().toLocaleDateString('kn-IN',{day:'numeric',month:'long',year:'numeric'})}
 function escapeHtml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
@@ -39,44 +39,10 @@ function deletePhoto(i){if(!isEditing||!confirm('ಫೋಟೋ ಅಳಿಸಬೇ
 function setAudioUrl(i){if(!isEditing)return toggleAdmin();const v=prompt('ಆಡಿಯೋ URL (ಐಚ್ಛಿಕ):',posts[i].audioMegaUrl||'');if(v===null)return;posts[i].audioMegaUrl=v.trim();saveLocal();renderPosts()}
 function deletePost(i){if(!isEditing||!confirm('ಈ ಪೋಸ್ಟ್ ಪೂರ್ತಿ ಡಿಲೀಟ್ ಮಾಡಬೇಕೇ?'))return;posts.splice(i,1);saveLocal();renderPosts();saveToFirebase(false)}
 function savePostText(i,el){if(!isEditing||!posts[i])return;posts[i].text=el.innerText;saveLocal()}
-function setAudioStatus(i,s){const el=$('audioStatus-'+i);if(el)el.textContent=s}
-// Ramana website's working speech method, adapted to this site's post data.
-function getPostPlainText(html) {
-  const div = document.createElement('div');
-  div.innerHTML = String(html || '');
-  div.querySelectorAll('script,style').forEach(el => el.remove());
-  return (div.textContent || '').trim();
-}
-function playAudio(i) {
-  if (!('speechSynthesis' in window)) return alert('Audio ಲಭ್ಯವಿಲ್ಲ');
-  const p = posts[i];
-  if (!p) return;
-  const text = getPostPlainText(p.text);
-  if (!text) return alert('ಬರಹ ಇಲ್ಲ');
-  speechSynthesis.cancel();
-  activeSpeechIndex = i;
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'kn-IN';
-  u.rate = .9;
-  u.onstart = () => setAudioStatus(i, 'ಓದುತ್ತಿದೆ');
-  u.onend = () => setAudioStatus(i, 'ಮುಗಿದಿದೆ');
-  speechSynthesis.speak(u);
-}
-function pausePostAudio() {
-  if (!('speechSynthesis' in window)) return;
-  if (speechSynthesis.paused) speechSynthesis.resume();
-  else speechSynthesis.pause();
-}
-function stopAudio() {
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
-  activeSpeechIndex = -1;
-  document.querySelectorAll('.audio-status').forEach(el => {
-    if (el.textContent) el.textContent = '⏹ ನಿಲ್ಲಿಸಲಾಗಿದೆ';
-  });
-}
+
 function exportManifest(){const b=new Blob([JSON.stringify({project:'ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ',fmNote:DEFAULT_FM_NOTE_LINK,stickyPhotoUrl:localStorage.getItem(STICKY_PHOTO_KEY)||'',posts},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='posts.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 function importManifest(input){const f=input.files?.[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.posts))throw Error('No posts');posts=d.posts.map(normalizePost);if(typeof d.stickyPhotoUrl==='string'){localStorage.setItem(STICKY_PHOTO_KEY,d.stickyPhotoUrl);applyStickyPhoto(d.stickyPhotoUrl)}await saveToFirebase(false);renderPosts();alert('JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ. Firebase save Console ನಲ್ಲಿ ಪರಿಶೀಲಿಸಿ.')}catch(e){alert('ಅಮಾನ್ಯ JSON ಫೈಲ್.')}};r.readAsText(f)}
-function renderPosts(){const box=$('posts');box.innerHTML='';if(!posts.length){box.innerHTML='<div class="post"><div class="post-text">ಇನ್ನೂ ಪೋಸ್ಟ್‌ಗಳಿಲ್ಲ. Admin ಲಾಗಿನ್ ಮಾಡಿ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್ ಸೇರಿಸಿ.</div></div>';return}posts.forEach((p,i)=>{const card=document.createElement('div');card.className='post';const comments=(p.comments||[]).map((c,j)=>`<div class="comment-item"><div><span class="comment-meta">${escapeHtml(c.author||'ಓದುಗರು')}:</span> <span>${escapeHtml(c.text)}</span><span class="comment-time">${escapeHtml(c.time)}</span></div><button class="del-comment" onclick="deleteComment(${i},${j})">✕</button></div>`).join('');card.innerHTML=`<div class="post-photo"></div><div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${i},this)">${escapeHtml(p.text)}</div><div class="audio-box"><button onclick="playAudio(${i})">🔊 ಬರಹ ಕೇಳಿ</button><button onclick="pausePostAudio()">⏸ Pause / Resume</button><button onclick="stopAudio()">⏹ Stop</button><span class="audio-status" id="audioStatus-${i}"></span></div><div class="social-box"><div class="social-actions"><button class="like-btn ${p.likedByMe?'active':''}" onclick="toggleLike(${i})">👍 Like (${p.likes||0})</button><span>💬 Comments (${(p.comments||[]).length})</span></div><form class="comment-form" onsubmit="addComment(event,${i})"><input id="commentName-${i}" placeholder="ನಿಮ್ಮ ಹೆಸರು (ಐಚ್ಛಿಕ)"><input id="commentText-${i}" placeholder="ಕಾಮೆಂಟ್ ಬರೆಯಿರಿ..." required><button type="submit">ಕಳುಹಿಸಿ</button></form><div class="comment-list">${comments}</div></div><div class="admin-actions"><button onclick="addPhoto(${i})">📷 ಫೋಟೋ ಸೇರಿಸಿ</button><button onclick="deletePhoto(${i})">🗑 ಫೋಟೋ ಅಳಿಸಿ</button><button class="save-post" onclick="saveToFirebase()">💾 Save</button><button class="del-post" onclick="deletePost(${i})">🗑 Post Delete</button></div>`;if(p.photoMegaUrl){const img=document.createElement('img');img.loading='lazy';card.querySelector('.post-photo').appendChild(img);resolveMegaMedia(p.photoMegaUrl,img)}box.appendChild(card)});logTelemetry('renderPosts')}
-Object.assign(window,{toggleAdmin,openAdminModal,closeAdminModal,pickAdminEmail,submitAdminModal,saveMegaSource,setStickyPhoto,clearStickyPhoto,addPhoto,deletePhoto,setAudioUrl,deletePost,savePostText,toggleLike,addComment,deleteComment,playAudio,pausePostAudio,stopAudio,addDailyPost,exportManifest,importManifest,saveLocal,saveToFirebase,logTelemetry,syncServerManifest});
+function renderPosts(){const box=$('posts');box.innerHTML='';if(!posts.length){box.innerHTML='<div class="post"><div class="post-text">ಇನ್ನೂ ಪೋಸ್ಟ್‌ಗಳಿಲ್ಲ. Admin ಲಾಗಿನ್ ಮಾಡಿ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್ ಸೇರಿಸಿ.</div></div>';return}posts.forEach((p,i)=>{const card=document.createElement('div');card.className='post';const comments=(p.comments||[]).map((c,j)=>`<div class="comment-item"><div><span class="comment-meta">${escapeHtml(c.author||'ಓದುಗರು')}:</span> <span>${escapeHtml(c.text)}</span><span class="comment-time">${escapeHtml(c.time)}</span></div><button class="del-comment" onclick="deleteComment(${i},${j})">✕</button></div>`).join('');card.innerHTML=`<div class="post-photo"></div><div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${i},this)">${escapeHtml(p.text)}</div><div class="social-box"><div class="social-actions"><button class="like-btn ${p.likedByMe?'active':''}" onclick="toggleLike(${i})">👍 Like (${p.likes||0})</button><span>💬 Comments (${(p.comments||[]).length})</span></div><form class="comment-form" onsubmit="addComment(event,${i})"><input id="commentName-${i}" placeholder="ನಿಮ್ಮ ಹೆಸರು (ಐಚ್ಛಿಕ)"><input id="commentText-${i}" placeholder="ಕಾಮೆಂಟ್ ಬರೆಯಿರಿ..." required><button type="submit">ಕಳುಹಿಸಿ</button></form><div class="comment-list">${comments}</div></div><div class="admin-actions"><button onclick="addPhoto(${i})">📷 ಫೋಟೋ ಸೇರಿಸಿ</button><button onclick="deletePhoto(${i})">🗑 ಫೋಟೋ ಅಳಿಸಿ</button><button class="save-post" onclick="saveToFirebase()">💾 Save</button><button class="del-post" onclick="deletePost(${i})">🗑 Post Delete</button></div>`;if(p.photoMegaUrl){const img=document.createElement('img');img.loading='lazy';card.querySelector('.post-photo').appendChild(img);resolveMegaMedia(p.photoMegaUrl,img)}box.appendChild(card)});logTelemetry('renderPosts')}
+Object.assign(window,{toggleAdmin,openAdminModal,closeAdminModal,pickAdminEmail,submitAdminModal,saveMegaSource,setStickyPhoto,clearStickyPhoto,addPhoto,deletePhoto,setAudioUrl,deletePost,savePostText,toggleLike,addComment,deleteComment,addDailyPost,exportManifest,importManifest,saveLocal,saveToFirebase,logTelemetry,syncServerManifest});
 window.addEventListener('DOMContentLoaded',()=>{try{$('adminBtn').addEventListener('click',toggleAdmin);$('megaSourceUrl').value=localStorage.getItem(MEGA_SRC_KEY)||DEFAULT_FM_NOTE_LINK;const sticky=localStorage.getItem(STICKY_PHOTO_KEY)||'';if(sticky)applyStickyPhoto(sticky);const parsed=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');posts=Array.isArray(parsed)?parsed.map(normalizePost):[];if('speechSynthesis' in window)window.speechSynthesis.getVoices();setAdmin(localStorage.getItem(ADMIN_SESSION_KEY)===ADMIN_UID);syncServerManifest()}catch(e){console.error('Init error',e)}});
 </script></body></html>
