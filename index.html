@@ -736,19 +736,54 @@ async function playAudio(idx) {
     }
   }
 
-  if ("speechSynthesis" in window) {
+    if ("speechSynthesis" in window) {
     const text = (p.text || "").trim();
     if (!text) return setAudioStatus(idx, "ಓದಲು ಬರಹವಿಲ್ಲ.");
-    const voices = window.speechSynthesis.getVoices();
-    const knVoice = voices.find(v => /kn/i.test(v.lang));
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = knVoice ? knVoice.lang : "kn-IN";
-    if (knVoice) u.voice = knVoice;
-    u.rate = 0.92;
-    u.onstart = () => setAudioStatus(idx, knVoice ? "🔊 ಕನ್ನಡ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ" : "🔊 TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ (Default voice)");
-    u.onend = () => setAudioStatus(idx, "✅ ಪೂರ್ಣಗೊಂಡಿದೆ");
-    u.onerror = () => setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಕನ್ನಡ TTS ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ; MEGA MP3 ಲಿಂಕ್ ಬಳಸಿ.");
-    window.speechSynthesis.speak(u);
+
+    const pickVoice = () => {
+      const voices = window.speechSynthesis.getVoices() || [];
+      return (
+        voices.find(v => /^kn(-|_|$)/i.test(v.lang)) ||
+        voices.find(v => /kannada/i.test(v.name)) ||
+        voices.find(v => /^hi(-|_|$)/i.test(v.lang)) ||
+        voices.find(v => /^en(-|_)?in/i.test(v.lang)) ||
+        null
+      );
+    };
+
+    const speakNow = () => {
+      const chosen = pickVoice();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = chosen ? chosen.lang : "kn-IN";
+      if (chosen) u.voice = chosen;
+      u.rate = 0.92;
+      u.onstart = () => {
+        if (chosen && /^kn/i.test(chosen.lang)) {
+          setAudioStatus(idx, "🔊 ಕನ್ನಡ TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
+        } else if (chosen) {
+          setAudioStatus(idx, `🔊 TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ (${chosen.lang})`);
+        } else {
+          setAudioStatus(idx, "🔊 Default TTS ಪ್ಲೇ ಆಗುತ್ತಿದೆ");
+        }
+      };
+      u.onend = () => setAudioStatus(idx, "✅ ಪೂರ್ಣಗೊಂಡಿದೆ");
+      u.onerror = () => setAudioStatus(idx, "🎧 MEGA MP3 ಲಿಂಕ್ ಸೇರಿಸಿ (Admin → 🎧 MEGA Audio Link).");
+      window.speechSynthesis.speak(u);
+    };
+
+    if ((window.speechSynthesis.getVoices() || []).length === 0) {
+      let done = false;
+      const onVoices = () => {
+        if (done) return;
+        done = true;
+        window.speechSynthesis.removeEventListener("voiceschanged", onVoices);
+        speakNow();
+      };
+      window.speechSynthesis.addEventListener("voiceschanged", onVoices);
+      setTimeout(onVoices, 400);
+    } else {
+      speakNow();
+    }
   } else {
     setAudioStatus(idx, "⚠️ ಈ ಬ್ರೌಸರ್ ಆಡಿಯೋ ಬೆಂಬಲಿಸುವುದಿಲ್ಲ.");
   }
