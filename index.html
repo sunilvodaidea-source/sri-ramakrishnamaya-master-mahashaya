@@ -873,6 +873,9 @@ function renderPosts() {
 
 Object.assign(window, {
   toggleAdmin,
+  pickAdminEmail,
+  closeAdminModal,
+  submitAdminModal,
   saveMegaSource,
   setStickyPhoto,
   clearStickyPhoto,
@@ -893,8 +896,8 @@ Object.assign(window, {
   saveToFirebase,
   logTelemetry,
   syncServerManifest
- 
 });
+
 
 
 window.addEventListener("DOMContentLoaded", () => {
