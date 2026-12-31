@@ -314,19 +314,6 @@ function toggleAdmin() {
   if (modal) modal.style.display = "flex";
 }
 
-function submitAdminModal() {
-  const input = document.getElementById("adminEmailInput");
-  const val = (input ? input.value : "").trim();
-  if (!val) return;
-  const ok = val.toLowerCase() === ADMIN_EMAIL.toLowerCase() || val === ADMIN_UID;
-  if (!ok) {
-    alert("ಈ ಖಾತೆಗೆ ಅಥವಾ UID ಗೆ Admin ಅನುಮತಿ ಇಲ್ಲ.");
-    return;
-  }
-  try { localStorage.setItem("rk_admin_ok_v1", ADMIN_UID); } catch (_) {}
-  closeAdminModal();
-  setAdmin(true);
-}
 
 
 function setAdmin(on) {
