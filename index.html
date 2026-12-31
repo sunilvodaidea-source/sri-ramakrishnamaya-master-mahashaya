@@ -178,7 +178,7 @@ body.editing .admin-actions{display:flex}
       <button type="button" onclick="saveMegaSource()">Load MEGA</button>
     </div>
     <div class="meta-note">
-      Admin: sunilvodaidea@gmail.com • Storage: Redis (<code>/api/posts</code>) + Local cache.
+      Admin: sunilvodaidea@gmail.com • Storage: Firebase Realtime DB + Local cache.
     </div>
   </div>
 
@@ -192,6 +192,10 @@ const STORAGE_KEY = "rk_master_posts_v1";
 const MEGA_SRC_KEY = "rk_master_mega_src_v1";
 const STICKY_PHOTO_KEY = "rk_master_sticky_photo_v1";
 const DEFAULT_FM_NOTE_LINK = "https://mega.nz/fm/kMhi3arI";
+
+// ನಿಮ್ಮ Firebase Realtime Database URL (ಕೊನೆಯಲ್ಲಿ / ಇರಬಾರದು)
+const FIREBASE_DB_URL = "https://YOUR_PROJECT-default-rtdb.firebaseio.com";
+const FIREBASE_PATH = "/rk_master_manifest.json";
 
 const MAX_PHOTO_DIM = 720;
 const PHOTO_QUALITY = 0.58;
@@ -297,30 +301,44 @@ function saveLocal() {
   logTelemetry("saveLocal");
 }
 
-async function saveToRedis(showAlert = true) {
+function hasFirebaseConfig() {
+  return /^https:\/\/[a-z0-9-]+.*firebaseio\.com$/i.test(FIREBASE_DB_URL) && !FIREBASE_DB_URL.includes("YOUR_PROJECT");
+}
+
+async function saveToFirebase(showAlert = true) {
   saveLocal();
+  if (!hasFirebaseConfig()) {
+    if (showAlert) alert("Local ನಲ್ಲಿ ಉಳಿದಿದೆ. FIREBASE_DB_URL ಹಾಕಿದ ನಂತರ Firebase sync ಆಗುತ್ತದೆ.");
+    return;
+  }
   try {
     const stickyPhotoUrl = localStorage.getItem(STICKY_PHOTO_KEY) || "";
-    const res = await fetch("/api/posts", {
-      method: "POST",
+    const payload = {
+      project: "ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ",
+      updatedAt: new Date().toISOString(),
+      stickyPhotoUrl,
+      posts
+    };
+    const res = await fetch(`${FIREBASE_DB_URL}${FIREBASE_PATH}`, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ posts, stickyPhotoUrl })
+      body: JSON.stringify(payload)
     });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(out.error || ("HTTP " + res.status));
-    if (showAlert) alert("Redis ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ! ಮೊಬೈಲ್‌ನಲ್ಲೂ ಅಪ್‌ಡೇಟ್ ಆಗುತ್ತದೆ.");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    if (showAlert) alert("Firebase ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ! ಮೊಬೈಲ್‌ನಲ್ಲೂ ಅಪ್‌ಡೇಟ್ ಆಗುತ್ತದೆ.");
   } catch (e) {
-    console.error("Redis save error:", e);
-    if (showAlert) alert("Local ನಲ್ಲಿ ಉಳಿದಿದೆ, ಆದರೆ Redis save ವಿಫಲ: " + e.message);
+    console.error("Firebase save error:", e);
+    if (showAlert) alert("Local ನಲ್ಲಿ ಉಳಿದಿದೆ, ಆದರೆ Firebase save ವಿಫಲ: " + e.message);
   }
 }
 
 async function syncServerManifest() {
+  if (!hasFirebaseConfig()) return;
   try {
-    const res = await fetch("/api/posts?t=" + Date.now(), { cache: "no-store" });
+    const res = await fetch(`${FIREBASE_DB_URL}${FIREBASE_PATH}?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
     const data = await res.json();
-    if (!Array.isArray(data.posts) || !data.posts.length) return;
+    if (!data || !Array.isArray(data.posts) || !data.posts.length) return;
 
     const serverPosts = data.posts.map(normalizePost);
     const byId = new Map(posts.map(p => [p.id, p]));
@@ -378,7 +396,7 @@ async function loadFromMegaSource(url) {
       const json = JSON.parse(text);
       if (Array.isArray(json.posts)) {
         posts = json.posts.map(normalizePost);
-        await saveToRedis(false);
+        await saveToFirebase(false);
         renderPosts();
         alert("MEGA JSON ನಿಂದ " + posts.length + " ಪೋಸ್ಟ್ ಲೋಡ್ ಆಗಿವೆ.");
       }
@@ -392,7 +410,7 @@ async function loadFromMegaSource(url) {
       const parsed = JSON.parse(new TextDecoder().decode(buf));
       if (Array.isArray(parsed.posts)) {
         posts = parsed.posts.map(normalizePost);
-        await saveToRedis(false);
+        await saveToFirebase(false);
         renderPosts();
       }
     }
@@ -498,7 +516,7 @@ function setStickyPhoto() {
   localStorage.setItem(STICKY_PHOTO_KEY, cleanUrl);
   localStorage.removeItem(getPhotoCacheKey(cleanUrl));
   applyStickyPhoto(cleanUrl);
-  saveToRedis(false);
+  saveToFirebase(false);
 }
 
 function clearStickyPhoto() {
@@ -508,7 +526,7 @@ function clearStickyPhoto() {
   if (oldUrl) localStorage.removeItem(getPhotoCacheKey(oldUrl));
   localStorage.removeItem(STICKY_PHOTO_KEY);
   applyStickyPhoto("");
-  saveToRedis(false);
+  saveToFirebase(false);
 }
 
 function toggleLike(idx) {
@@ -518,7 +536,7 @@ function toggleLike(idx) {
   p.likes = Math.max(0, (p.likes || 0) + (p.likedByMe ? 1 : -1));
   saveLocal();
   renderPosts();
-  saveToRedis(false);
+  saveToFirebase(false);
 }
 
 function addComment(event, idx) {
@@ -539,7 +557,7 @@ function addComment(event, idx) {
   textInput.value = "";
   saveLocal();
   renderPosts();
-  saveToRedis(false);
+  saveToFirebase(false);
 }
 
 function deleteComment(postIdx, commentIdx) {
@@ -549,7 +567,7 @@ function deleteComment(postIdx, commentIdx) {
   p.comments.splice(commentIdx, 1);
   saveLocal();
   renderPosts();
-  saveToRedis(false);
+  saveToFirebase(false);
 }
 
 function addDailyPost() {
@@ -606,7 +624,7 @@ function deletePost(idx) {
   posts.splice(idx, 1);
   saveLocal();
   renderPosts();
-  saveToRedis(false);
+  saveToFirebase(false);
 }
 
 function savePostText(idx, el) {
@@ -703,9 +721,9 @@ function importManifest(input) {
           localStorage.setItem(STICKY_PHOTO_KEY, data.stickyPhotoUrl);
           applyStickyPhoto(data.stickyPhotoUrl);
         }
-        await saveToRedis(false);
+        await saveToFirebase(false);
         renderPosts();
-        alert("JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ ಮತ್ತು Redis ಗೆ ಉಳಿಸಲಾಗಿದೆ.");
+        alert("JSON Import ಯಶಸ್ವಿಯಾಗಿದೆ ಮತ್ತು Firebase ಗೆ ಉಳಿಸಲಾಗಿದೆ.");
       }
     } catch (e) { alert("ಅಮಾನ್ಯ JSON ಫೈಲ್."); }
   };
@@ -766,7 +784,7 @@ function renderPosts() {
         <button type="button" onclick="addPhoto(${idx})">📷 Add Photo (MEGA)</button>
         <button type="button" class="del-photo" onclick="deletePhoto(${idx})">🗑 Delete Photo</button>
         <button type="button" onclick="setAudioUrl(${idx})">🎧 MEGA Audio Link</button>
-        <button type="button" class="save-post" onclick="saveToRedis(true)">💾 Save</button>
+        <button type="button" class="save-post" onclick="saveToFirebase(true)">💾 Save</button>
         <button type="button" class="del-post" onclick="deletePost(${idx})">❌ Delete Post</button>
       </div>
     `;
@@ -800,7 +818,7 @@ Object.assign(window, {
   exportManifest,
   importManifest,
   saveLocal,
-  saveToRedis,
+  saveToFirebase,
   logTelemetry,
   syncServerManifest
 });
