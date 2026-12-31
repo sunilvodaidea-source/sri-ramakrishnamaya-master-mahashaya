@@ -300,17 +300,28 @@ function toggleAdmin() {
     if (confirm("Admin Logout ಮಾಡಲಾ?")) setAdmin(false);
     return;
   }
-  const cred = prompt("Admin Google Email ಅಥವಾ UID ನಮೂದಿಸಿ:");
-  if (!cred) return;
-  const clean = cred.trim();
-  const allowed =
-    clean.toLowerCase() === ADMIN_EMAIL.toLowerCase() ||
-    clean === ADMIN_UID;
+  const saved = localStorage.getItem("rk_admin_ok_v1");
+  if (saved === ADMIN_UID) {
+    setAdmin(true);
+    return;
+  }
+  const modal = document.getElementById("adminModal");
+  const input = document.getElementById("adminEmailInput");
+  if (input) input.value = ADMIN_EMAIL;
+  if (modal) modal.style.display = "flex";
+}
 
-  if (!allowed) {
+function submitAdminModal() {
+  const input = document.getElementById("adminEmailInput");
+  const val = (input ? input.value : "").trim();
+  if (!val) return;
+  const ok = val.toLowerCase() === ADMIN_EMAIL.toLowerCase() || val === ADMIN_UID;
+  if (!ok) {
     alert("ಈ ಖಾತೆಗೆ ಅಥವಾ UID ಗೆ Admin ಅನುಮತಿ ಇಲ್ಲ.");
     return;
   }
+  try { localStorage.setItem("rk_admin_ok_v1", ADMIN_UID); } catch (_) {}
+  closeAdminModal();
   setAdmin(true);
 }
 
