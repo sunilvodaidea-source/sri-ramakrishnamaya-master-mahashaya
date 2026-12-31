@@ -273,14 +273,20 @@ function toggleAdmin() {
     if (confirm("Admin Logout ಮಾಡಲಾ?")) setAdmin(false);
     return;
   }
-  const email = prompt("Admin Google Email ನಮೂದಿಸಿ:");
-  if (!email) return;
-  if (email.trim().toLowerCase() !== ADMIN_EMAIL) {
-    alert("ಈ ಖಾತೆಗೆ Admin ಅನುಮತಿ ಇಲ್ಲ.");
+  const cred = prompt("Admin Google Email ಅಥವಾ UID ನಮೂದಿಸಿ:");
+  if (!cred) return;
+  const clean = cred.trim();
+  const allowed =
+    clean.toLowerCase() === ADMIN_EMAIL.toLowerCase() ||
+    clean === ADMIN_UID;
+
+  if (!allowed) {
+    alert("ಈ ಖಾತೆಗೆ ಅಥವಾ UID ಗೆ Admin ಅನುಮತಿ ಇಲ್ಲ.");
     return;
   }
   setAdmin(true);
 }
+
 
 function setAdmin(on) {
   isEditing = Boolean(on);
