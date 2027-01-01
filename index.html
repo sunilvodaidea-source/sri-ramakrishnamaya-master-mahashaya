@@ -92,25 +92,42 @@ async function checkStorageStats() {
     { source: "Local", count: JSON.parse(localRaw || "[]").length, size_KB: +(new Blob([localRaw]).size / 1024).toFixed(2) }
   ]);
 }
-window.rkStats = async function () {
-  const worker = "https://ramana.sunilvodaidea.workers.dev";
-  const rtdb = "https://master-mahashaya-default-rtdb.firebaseio.com/rk_master_manifest.json";
-  const [d1Res, fbRes] = await Promise.all([
-    fetch(`${worker}/master-posts?t=${Date.now()}`, { cache: "no-store" }),
-    fetch(`${rtdb}?t=${Date.now()}`, { cache: "no-store" })
-  ]);
-  const d1Text = await d1Res.text(), fbText = await fbRes.text(), localRaw = localStorage.getItem(STORAGE_KEY) || "";
-  const d1Posts = JSON.parse(d1Text)?.posts || [];
-  const fbPosts = JSON.parse(fbText)?.posts || [];
-  const localPosts = JSON.parse(localRaw || "[]");
-  const d1KB = +(new Blob([d1Text]).size / 1024).toFixed(2);
-  const fbKB = +(new Blob([fbText]).size / 1024).toFixed(2);
-  const localKB = +(new Blob([localRaw]).size / 1024).toFixed(2);
-  console.table({
-    "1. D1 (Primary)": { posts: d1Posts.length, size_KB: d1KB, diff_vs_D1_KB: 0, status: "BASE" },
-    "2. Firebase RTDB": { posts: fbPosts.length, size_KB: fbKB, diff_vs_D1_KB: +(fbKB - d1KB).toFixed(2), status: fbPosts.length === d1Posts.length ? "SYNC OK" : "MISMATCH" },
-    "3. LocalStorage": { posts: localPosts.length, size_KB: localKB, diff_vs_D1_KB: +(localKB - d1KB).toFixed(2), status: localPosts.length === d1Posts.length ? "SYNC OK" : "MISMATCH" }
-  });
-};
+--- a/index.html
++++ b/index.html
+@@ -34,7 +34,7 @@
+   </div>
+ </header>
+-<div class="wrap"><div class="admin-block"><div class="admin-row"><button onclick="addDailyPost()">➕ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್</button><button class="warn" onclick="exportManifest()">📤 Export JSON (Backup)</button><button class="warn" onclick="document.getElementById('importFile').click()">📥 Import JSON</button><input type="file" id="importFile" accept="application/json" hidden onchange="importManifest(this)"></div><div class="mega-cfg"><input id="megaSourceUrl" placeholder="MEGA posts.json ಅಥವಾ folder URL"><button onclick="saveMegaSource()">Load MEGA</button></div><div class="meta-note">Admin: sunilvodaidea@gmail.com • Primary: Cloudflare D1 (mastermahashaya — Posts, Likes, Comments) → Secondary: Firebase Realtime DB + Local cache.</div></div><div id="posts"></div></div>
++<div class="wrap"><div class="admin-block"><div class="admin-row"><button onclick="addDailyPost()">➕ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್</button><button class="warn" onclick="exportManifest()">📤 Export JSON (Backup)</button><button class="warn" onclick="document.getElementById('importFile').click()">📥 Import JSON</button><button class="warn" onclick="rkStats()">📊 Sync Stats</button><input type="file" id="importFile" accept="application/json" hidden onchange="importManifest(this)"></div><div class="mega-cfg"><input id="megaSourceUrl" placeholder="MEGA posts.json ಅಥವಾ folder URL"><button onclick="saveMegaSource()">Load MEGA</button></div><div class="meta-note">Admin: sunilvodaidea@gmail.com • Primary: Cloudflare D1 (mastermahashaya — Posts, Likes, Comments) → Secondary: Firebase Realtime DB + Local cache.</div></div><div id="posts"></div></div>
+ <div id="adminModal"><div class="admin-modal-card"><div class="admin-modal-title">🔑 Admin Login</div><button class="admin-pill-btn" onclick="pickAdminEmail('sunilvodaidea@gmail.com')">✉️ sunilvodaidea@gmail.com (Tap to select)</button><input id="adminEmailInput" class="admin-modal-input" type="email" placeholder="Mail ID ಅಥವಾ UID"><div class="admin-modal-actions"><button onclick="closeAdminModal()">Cancel</button><button class="admin-modal-ok" onclick="submitAdminModal()">OK</button></div></div></div>
+ <script src="https://unpkg.com/megajs@1.3.10/dist/main.browser-umd.js"></script><script>
+@@ -74,6 +74,31 @@
+ function renderPosts(){...}
+-Object.assign(window,{toggleAdmin,openAdminModal,closeAdminModal,pickAdminEmail,submitAdminModal,saveMegaSource,setStickyPhoto,clearStickyPhoto,addPhoto,deletePhoto,setAudioUrl,deletePost,savePostText,toggleLike,addComment,deleteComment,addDailyPost,exportManifest,importManifest,saveLocal,saveToFirebase,logTelemetry,syncServerManifest});
++window.rkStats = async function () {
++  const worker = D1_WORKER_BASE;
++  const rtdb = FIREBASE_DB_URL + FIREBASE_PATH;
++  const [d1Res, fbRes] = await Promise.all([
++    fetch(`${worker}${D1_GET_PATH}?t=${Date.now()}`, { cache: "no-store" }),
++    fetch(`${rtdb}?t=${Date.now()}`, { cache: "no-store" })
++  ]);
++  const d1Text = await d1Res.text();
++  const fbText = await fbRes.text();
++  const localRaw = localStorage.getItem(STORAGE_KEY) || "";
++  let d1Posts = [], fbPosts = [], localPosts = [];
++  try { d1Posts = JSON.parse(d1Text)?.posts || []; } catch {}
++  try { const fb = JSON.parse(fbText); fbPosts = Array.isArray(fb?.posts) ? fb.posts : []; } catch {}
++  try { localPosts = JSON.parse(localRaw || "[]") || []; } catch {}
++  const d1KB = +(new Blob([d1Text]).size / 1024).toFixed(2);
++  const fbKB = +(new Blob([fbText]).size / 1024).toFixed(2);
++  const localKB = +(new Blob([localRaw]).size / 1024).toFixed(2);
++  console.log("Origin:", location.origin);
++  console.table({
++    "1. D1 (Primary)": { posts: d1Posts.length, size_KB: d1KB, diff_vs_D1_KB: 0, status: "BASE" },
++    "2. Firebase RTDB": { posts: fbPosts.length, size_KB: fbKB, diff_vs_D1_KB: +(fbKB - d1KB).toFixed(2), status: d1Posts.length === fbPosts.length ? "SYNC OK" : "MISMATCH" },
++    "3. LocalStorage": { posts: localPosts.length, size_KB: localKB, diff_vs_D1_KB: +(localKB - d1KB).toFixed(2), status: d1Posts.length === localPosts.length ? "SYNC OK" : "MISMATCH" }
++  });
++};
++Object.assign(window,{toggleAdmin,openAdminModal,closeAdminModal,pickAdminEmail,submitAdminModal,saveMegaSource,setStickyPhoto,clearStickyPhoto,addPhoto,deletePhoto,setAudioUrl,deletePost,savePostText,toggleLike,addComment,deleteComment,addDailyPost,exportManifest,importManifest,saveLocal,saveToFirebase,logTelemetry,syncServerManifest,rkStats:window.rkStats});
 
 </script></body></html>
