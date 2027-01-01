@@ -76,4 +76,21 @@ function importManifest(input){const f=input.files?.[0];if(!f)return;const r=new
 function renderPosts(){const box=$('posts');box.innerHTML='';if(!posts.length){box.innerHTML='<div class="post"><div class="post-text">ಇನ್ನೂ ಪೋಸ್ಟ್‌ಗಳಿಲ್ಲ. Admin ಲಾಗಿನ್ ಮಾಡಿ ದಿನದ ಹೊಸ ಪೋಸ್ಟ್ ಸೇರಿಸಿ.</div></div>';return}posts.forEach((p,i)=>{const card=document.createElement('div');card.className='post';const comments=(p.comments||[]).map((c,j)=>`<div class="comment-item"><div><span class="comment-meta">${escapeHtml(c.author||'ಓದುಗರು')}:</span> <span>${escapeHtml(c.text)}</span><span class="comment-time">${escapeHtml(c.time)}</span></div><button class="del-comment" onclick="deleteComment(${i},${j})">✕</button></div>`).join('');card.innerHTML=`<div class="post-photo"></div><div class="post-text" contenteditable="${isEditing}" onblur="savePostText(${i},this)">${escapeHtml(p.text)}</div><div class="social-box"><div class="social-actions"><button class="like-btn ${p.likedByMe?'active':''}" onclick="toggleLike(${i})">👍 Like (${p.likes||0})</button><span>💬 Comments (${(p.comments||[]).length})</span></div><form class="comment-form" onsubmit="addComment(event,${i})"><input id="commentName-${i}" placeholder="ನಿಮ್ಮ ಹೆಸರು (ಐಚ್ಛಿಕ)"><input id="commentText-${i}" placeholder="ಕಾಮೆಂಟ್ ಬರೆಯಿರಿ..." required><button type="submit">ಕಳುಹಿಸಿ</button></form><div class="comment-list">${comments}</div></div><div class="admin-actions"><button onclick="addPhoto(${i})">📷 ಫೋಟೋ ಸೇರಿಸಿ</button><button onclick="deletePhoto(${i})">🗑 ಫೋಟೋ ಅಳಿಸಿ</button><button class="save-post" onclick="saveToFirebase()">💾 Save</button><button class="del-post" onclick="deletePost(${i})">🗑 Post Delete</button></div>`;if(p.photoMegaUrl){const img=document.createElement('img');img.loading='lazy';card.querySelector('.post-photo').appendChild(img);resolveMegaMedia(p.photoMegaUrl,img)}box.appendChild(card)});logTelemetry('renderPosts')}
 Object.assign(window,{toggleAdmin,openAdminModal,closeAdminModal,pickAdminEmail,submitAdminModal,saveMegaSource,setStickyPhoto,clearStickyPhoto,addPhoto,deletePhoto,setAudioUrl,deletePost,savePostText,toggleLike,addComment,deleteComment,addDailyPost,exportManifest,importManifest,saveLocal,saveToFirebase,logTelemetry,syncServerManifest});
 window.addEventListener('DOMContentLoaded',()=>{try{$('adminBtn').addEventListener('click',toggleAdmin);$('megaSourceUrl').value=localStorage.getItem(MEGA_SRC_KEY)||DEFAULT_FM_NOTE_LINK;const sticky=localStorage.getItem(STICKY_PHOTO_KEY)||'';if(sticky)applyStickyPhoto(sticky);const parsed=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');posts=Array.isArray(parsed)?parsed.map(normalizePost):[];if('speechSynthesis' in window)window.speechSynthesis.getVoices();setAdmin(localStorage.getItem(ADMIN_SESSION_KEY)===ADMIN_UID);syncServerManifest()}catch(e){console.error('Init error',e)}});
+async function checkStorageStats() {
+  const worker = "https://ramana.sunilvodaidea.workers.dev";
+  const rtdb = "https://master-mahashaya-default-rtdb.firebaseio.com/rk_master_manifest.json";
+  const [d1Res, fbRes] = await Promise.all([
+    fetch(`${worker}/master-posts?t=${Date.now()}`, { cache: "no-store" }),
+    fetch(`${rtdb}?t=${Date.now()}`, { cache: "no-store" })
+  ]);
+  const d1Text = await d1Res.text();
+  const fbText = await fbRes.text();
+  const localRaw = localStorage.getItem(STORAGE_KEY) || "";
+  console.table([
+    { source: "D1", count: (JSON.parse(d1Text)?.posts || []).length, size_KB: +(new Blob([d1Text]).size / 1024).toFixed(2) },
+    { source: "RTDB", count: (JSON.parse(fbText)?.posts || []).length, size_KB: +(new Blob([fbText]).size / 1024).toFixed(2) },
+    { source: "Local", count: JSON.parse(localRaw || "[]").length, size_KB: +(new Blob([localRaw]).size / 1024).toFixed(2) }
+  ]);
+}
+
 </script></body></html>
