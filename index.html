@@ -92,5 +92,25 @@ async function checkStorageStats() {
     { source: "Local", count: JSON.parse(localRaw || "[]").length, size_KB: +(new Blob([localRaw]).size / 1024).toFixed(2) }
   ]);
 }
+window.rkStats = async function () {
+  const worker = "https://ramana.sunilvodaidea.workers.dev";
+  const rtdb = "https://master-mahashaya-default-rtdb.firebaseio.com/rk_master_manifest.json";
+  const [d1Res, fbRes] = await Promise.all([
+    fetch(`${worker}/master-posts?t=${Date.now()}`, { cache: "no-store" }),
+    fetch(`${rtdb}?t=${Date.now()}`, { cache: "no-store" })
+  ]);
+  const d1Text = await d1Res.text(), fbText = await fbRes.text(), localRaw = localStorage.getItem(STORAGE_KEY) || "";
+  const d1Posts = JSON.parse(d1Text)?.posts || [];
+  const fbPosts = JSON.parse(fbText)?.posts || [];
+  const localPosts = JSON.parse(localRaw || "[]");
+  const d1KB = +(new Blob([d1Text]).size / 1024).toFixed(2);
+  const fbKB = +(new Blob([fbText]).size / 1024).toFixed(2);
+  const localKB = +(new Blob([localRaw]).size / 1024).toFixed(2);
+  console.table({
+    "1. D1 (Primary)": { posts: d1Posts.length, size_KB: d1KB, diff_vs_D1_KB: 0, status: "BASE" },
+    "2. Firebase RTDB": { posts: fbPosts.length, size_KB: fbKB, diff_vs_D1_KB: +(fbKB - d1KB).toFixed(2), status: fbPosts.length === d1Posts.length ? "SYNC OK" : "MISMATCH" },
+    "3. LocalStorage": { posts: localPosts.length, size_KB: localKB, diff_vs_D1_KB: +(localKB - d1KB).toFixed(2), status: localPosts.length === d1Posts.length ? "SYNC OK" : "MISMATCH" }
+  });
+};
 
 </script></body></html>
