@@ -48,8 +48,62 @@ function submitAdminModal(){const v=$('adminEmailInput').value.trim();if(v.toLow
 function toggleAdmin(){if(isEditing){if(confirm('Admin Logout ಮಾಡಲಾ?')){localStorage.removeItem(ADMIN_SESSION_KEY);sessionStorage.removeItem(D1_TOKEN_SESSION_KEY);setAdmin(false)}}else if(localStorage.getItem(ADMIN_SESSION_KEY)===ADMIN_UID)setAdmin(true);else openAdminModal()}
 function setAdmin(v){isEditing=!!v;document.body.className=isEditing?'editing':'locked';$('adminBtn').textContent='ಚಿನ್ವತ';$('adminBtn').className=isEditing?'unlocked':'';renderPosts()}
 function saveLocal(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(posts))}catch(e){console.warn('Local quota:',e)}logTelemetry('saveLocal')}
-function getD1Token(promptIfMissing=true){let t=sessionStorage.getItem(D1_TOKEN_SESSION_KEY)||'';if(!t&&promptIfMissing){const entered=prompt('Cloudflare D1 IMPORT_TOKEN ಹಾಕಿ (ಸಾರ್ವಜನಿಕ ಕೋಡ್‌ನಲ್ಲಿ ಉಳಿಸುವುದಿಲ್ಲ):');if(entered&&entered.trim()){t=entered.trim();sessionStorage.setItem(D1_TOKEN_SESSION_KEY,t)}}return t}
-async function saveToD1(payload){const token=getD1Token(true);if(!token)throw Error('D1 IMPORT_TOKEN ನೀಡಲಾಗಿಲ್ಲ');const d1Posts=(payload.posts||[]).map((p,i)=>toD1Post(p,i));const r=await fetch(D1_WORKER_BASE+D1_BULK_PATH,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({posts:d1Posts,stickyPhotoUrl:payload.stickyPhotoUrl||''})});const txt=await r.text();if(!r.ok)throw Error('D1 HTTP '+r.status+': '+txt);return txt}
+function getD1Token(promptIfMissing=false){
+  let t = sessionStorage.getItem(D1_TOKEN_SESSION_KEY) || localStorage.getItem(D1_TOKEN_SESSION_KEY) || '';
+  if(!t && promptIfMissing){
+    const entered = prompt('Cloudflare D1 IMPORT_TOKEN ಹಾಕಿ (ಖಾಲಿ ಬಿಟ್ಟರೆ Direct/Worker Auth ಮೂಲಕ ಪ್ರಯತ್ನಿಸಲಾಗುತ್ತದೆ):');
+    if(entered && entered.trim()){
+      t = entered.trim();
+      sessionStorage.setItem(D1_TOKEN_SESSION_KEY, t);
+    }
+  }
+  return t;
+}
+
+async function saveToD1(payload){
+  const token = getD1Token(false);
+  const d1Posts = (payload.posts||[]).map((p,i)=>toD1Post(p,i));
+  const headers = {
+    'Content-Type':'application/json',
+    'X-Admin-Email': ADMIN_EMAIL,
+    'X-Admin-Uid': ADMIN_UID
+  };
+  if(token) headers['Authorization'] = 'Bearer ' + token;
+
+  const r = await fetch(D1_WORKER_BASE+D1_BULK_PATH,{
+    method:'POST',
+    headers,
+    body:JSON.stringify({
+      posts: d1Posts,
+      stickyPhotoUrl: payload.stickyPhotoUrl||'',
+      adminEmail: ADMIN_EMAIL,
+      adminUid: ADMIN_UID
+    })
+  });
+  const txt = await r.text();
+  if(!r.ok) throw Error('D1 HTTP '+r.status+': '+txt);
+  return txt;
+}
+
+async function saveToFirebase(showAlert=true){
+  saveLocal();
+  const payload={
+    project:'ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ',
+    updatedAt:new Date().toISOString(),
+    stickyPhotoUrl:localStorage.getItem(STICKY_PHOTO_KEY)||'',
+    posts
+  };
+  let d1Ok=false, fbOk=false, msgs=[];
+  try{ await saveToD1(payload); d1Ok=true; msgs.push('D1 ಸೇವ್ OK'); }
+  catch(e){ console.error('D1 save error',e); msgs.push('D1: '+e.message); }
+
+  try{ await saveToFirebaseBackup(payload); fbOk=true; msgs.push('Firebase OK'); }
+  catch(e){ console.warn('Firebase backup error',e); msgs.push('Firebase: '+e.message); }
+
+  if(showAlert) alert(msgs.join(' | '));
+}
+
+  async function saveToD1(payload){const token=getD1Token(true);if(!token)throw Error('D1 IMPORT_TOKEN ನೀಡಲಾಗಿಲ್ಲ');const d1Posts=(payload.posts||[]).map((p,i)=>toD1Post(p,i));const r=await fetch(D1_WORKER_BASE+D1_BULK_PATH,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({posts:d1Posts,stickyPhotoUrl:payload.stickyPhotoUrl||''})});const txt=await r.text();if(!r.ok)throw Error('D1 HTTP '+r.status+': '+txt);return txt}
 async function saveToFirebaseBackup(payload){const r=await fetch(FIREBASE_DB_URL+FIREBASE_PATH,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!r.ok)throw Error('Firebase HTTP '+r.status)}
 async function saveToFirebase(showAlert=true){saveLocal();const payload={project:'ಶ್ರೀ ರಾಮಕೃಷ್ಣಮಯ ಮಾಸ್ಟರ್ ಮಹಾಶಯ',updatedAt:new Date().toISOString(),stickyPhotoUrl:localStorage.getItem(STICKY_PHOTO_KEY)||'',posts};try{await saveToD1(payload)}catch(e){console.error('D1 save error',e);if(showAlert)alert('D1 save ವಿಫಲ (Firebase ಗೆ ಬರೆದಿಲ್ಲ): '+e.message);return}try{await saveToFirebaseBackup(payload);if(showAlert)alert('D1 (Primary) ಮತ್ತು Firebase Backup ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ!')}catch(e){console.warn('Firebase backup error',e);if(showAlert)alert('D1 ನಲ್ಲಿ ಉಳಿದಿದೆ; Firebase backup ವಿಫಲ: '+e.message)}}
 async function syncSocialToD1(path,body){try{const r=await fetch(D1_WORKER_BASE+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('HTTP '+r.status);return await r.json().catch(()=>({}))}catch(e){console.warn('D1 social sync failed:',path,e);return null}}
